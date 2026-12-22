@@ -218,13 +218,22 @@ A finished board as plain geometry: what the checker sees and the fab files are 
 - `disc(x, y, r)`: A filled circle.
 - `stroke(points, width)`: A line of round ends along points.
 - `arc(a, m, b)`: Points along the arc from a over m to b.
+- class `Join`: How a pad wants to be tied to the pour it stands in; None leaves it to the pour.
 - class `Copper`: One piece of copper on one layer. net "" is copper of no net.
 - class `Hole`: 
 - class `Part`: 
 - class `Keepout`: 
+- class `Pour`: An area to be filled with copper of one net round whatever else is there: what is asked for. What comes of it is made by pour.fill and is Copper of the same id. Of pours of one rank the earlier in Layout.pours goes first.
 - class `Rules`: Least values in mm; 0 asks for nothing.
   - `.of(net)`: 
 - class `Layout`: 
+
+## `leiterbahn.pour`
+
+Fill the pours of a board: copper round everything foreign, tied to the pads of its own net.
+
+- `fill(layout)`: The copper of every pour of a layout, as Copper. What an earlier filling left in the layout is not looked at.
+- `filled(layout)`: The layout with its pours filled anew.
 
 ## `leiterbahn.check`
 

@@ -48,6 +48,16 @@ def arc(a, m, b):
 
 
 @dataclass
+class Join:
+    """How a pad wants to be tied to the pour it stands in; None leaves it to the pour."""
+    how: str | None = None                 # "spokes", "solid", "none" or "plated", as in Pour.join
+    gap: float | None = None               # round the pad, crossed by the spokes
+    width: float | None = None             # of a spoke
+    angle: float = 0.0                     # of the first of the four spokes in the pad's own frame, degrees
+    turn: float = 0.0                      # how far the pad is turned, degrees anticlockwise
+
+
+@dataclass
 class Copper:
     """One piece of copper on one layer. net "" is copper of no net."""
     kind: str                              # "pad", "track", "via", "pour" or "drawing"
@@ -64,6 +74,7 @@ class Copper:
     path: tuple = ()                       # tracks: the points it is drawn along; vias: their middle
     ring: float | None = None              # vias and plated pads: narrowest copper round the hole
     edge: bool = False                     # meant to reach the board's edge (castellated, edge connector)
+    join: Join | None = None               # pads: how pours tie to it
 
 
 @dataclass
@@ -77,6 +88,7 @@ class Hole:
     layers: tuple = ()                     # indices of the copper layers it goes through
     kind: str = "pad"                      # "pad" or "via"
     slot: bool = False
+    clearance: float | None = None         # what it asks for itself, in place of the board's rule for holes
 
 
 @dataclass
@@ -93,6 +105,28 @@ class Keepout:
     shape: object
     layers: tuple
     bans: frozenset                        # of "track", "via", "pad", "pour"
+    id: str = ""
+
+
+@dataclass
+class Pour:
+    """An area to be filled with copper of one net round whatever else is there: what is asked for.
+    What comes of it is made by pour.fill and is Copper of the same id. Of pours of one rank the
+    earlier in Layout.pours goes first."""
+    net: str
+    shape: object
+    layers: tuple
+    clearance: float = 0.0                 # what it asks for itself; the nets' and the board's hold as well
+    least: float = 0.0                     # no neck of it is narrower
+    join: str = "spokes"                   # to pads of its net: "spokes", "solid", "none", or "plated": spokes to
+    #                                        plated holes, solid to the rest. Vias are always joined solid
+    gap: float = 0.0                       # round a pad on spokes
+    spoke: float = 0.0                     # width of a spoke
+    rank: int = 0                          # the higher one takes the copper where two overlap
+    corner: str = ""                       # "round" or "cut": its outline's outer corners, by `radius`
+    radius: float = 0.0
+    islands: float | None = None           # keep pieces joined to no pad from this size on, mm2; None keeps none
+    name: str = ""
     id: str = ""
 
 
@@ -124,6 +158,7 @@ class Layout:
     holes: list = field(default_factory=list)
     parts: list = field(default_factory=list)
     keepouts: list = field(default_factory=list)
+    pours: list = field(default_factory=list)
     rules: Rules = field(default_factory=Rules)
     mask: list = field(default_factory=lambda: [[], []])   # openings, front and back
     paste: list = field(default_factory=lambda: [[], []])

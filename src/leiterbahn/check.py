@@ -10,9 +10,10 @@ from dataclasses import dataclass, field
 import numpy as np
 import shapely
 from shapely import STRtree, box
+from shapely.geometry import LineString, Point
 from shapely.ops import nearest_points
 
-from .layout import Copper
+from .layout import FINE, Copper
 
 SLACK = 0.0006          # mm: rounding in files and the polygons that stand for curves. With 0.0002, gaps drawn at
 #                               exactly their limit are found by the hundred; with this, one up to 0.001 short passes
@@ -121,6 +122,21 @@ def _walls(layout):
     return out
 
 
+def _exact(a, b, gap):
+    """The gap between two pieces of copper, from the middle lines of tracks and vias where they have one:
+    a round end is drawn as a polygon just inside its curve, and two of them are off by twice as much."""
+    if gap <= 0 or not (a.path and a.width or b.path and b.width):
+        return gap
+    lines, less = [], 0.0
+    for c in (a, b):
+        if c.path and c.width:
+            lines.append(LineString(c.path) if len(set(c.path)) > 1 else Point(c.path[0]))
+            less += c.width / 2
+        else:
+            lines.append(c.shape)
+    return max(0.0, lines[0].distance(lines[1]) - less)
+
+
 def clearances(layout):
     """Copper of different nets nearer than the larger of what the two ask for."""
     r, found = layout.rules, []
@@ -145,6 +161,7 @@ def clearances(layout):
                 limit = min(limit, r.pairs.get(frozenset((a.net, b.net)), limit))
                 limit = max(limit, *(c.clearance or 0.0 for c in (a, b) if c.kind == "pour"), 0.0)
             limit = max(limit, r.clearance)
+            gap = _exact(a, b, gap) if gap < limit + 4 * FINE else gap
             if gap <= 0 or gap < limit - SLACK:
                 if _at_its_pad(a, b, pads) or _at_its_pad(b, a, pads):
                     continue
@@ -230,16 +247,18 @@ def holes(layout):
     r, found = layout.rules, []
     hs = layout.holes
     shapes = [h.shape for h in hs]
+    far = max([r.hole, *(x.clearance or 0.0 for x in (*hs, *layout.copper) if getattr(x, "kind", "") != "pour")])
     for n, layer in enumerate(layout.layers):
         cu = [c for c in layout.copper if c.layer == n]
-        for i, j, gap in _near(shapes, [c.shape for c in cu], r.hole):
+        for i, j, gap in _near(shapes, [c.shape for c in cu], far):
             h, c = hs[i], cu[j]
             if n not in h.layers or h.id == c.id or (h.net and h.net == c.net) or h.id in c.joined:
                 continue
-            if gap <= 0 or gap < r.hole - SLACK:
+            limit = max(r.hole, h.clearance or 0.0, c.clearance or 0.0 if c.kind != "pour" else 0.0)
+            if gap <= 0 or gap < limit - SLACK:
                 found.append(Finding("hole", "%s: %.3f mm from the hole of %s, %.3f asked for"
-                                     % (_say(c), gap, _say(h), r.hole), _place(h.shape, c.shape), layer, (c.id, h.id),
-                                     gap, r.hole))
+                                     % (_say(c), gap, _say(h), limit), _place(h.shape, c.shape), layer, (c.id, h.id),
+                                     gap, limit))
     for i, j, gap in _near(shapes, None, r.hole_to_hole):
         a, b = hs[i], hs[j]
         if a.id != b.id and not a.slot and not b.slot and set(a.layers) & set(b.layers) and (

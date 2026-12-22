@@ -7,11 +7,11 @@ import json
 import math
 import os
 
-from shapely import affinity
+from shapely import STRtree, affinity
 from shapely.geometry import LineString, Polygon, box
 from shapely.ops import polygonize, unary_union
 
-from ..layout import FINE, Copper, Hole, Keepout, Layout, Part, Rules, arc, disc, steps, stroke
+from ..layout import FINE, Copper, Hole, Join, Keepout, Layout, Part, Pour, Rules, arc, disc, steps, stroke
 from .sexp import find, find1, parse
 
 
@@ -147,6 +147,18 @@ def _pad_shape(pad, grow=0.0, ratio=0.0):
     return box(-w / 2, -h / 2, w / 2, h / 2)
 
 
+def _join(pad, footprint, turn):
+    """How a pad asks to be tied to a pour."""
+    how = _num(pad, "zone_connect", _num(footprint, "zone_connect"))
+    ring = pad[3] == "circle" or pad[3] == "custom" and _text(find1(pad, "options", []), "anchor", "circle") == "circle"
+    angle = _num(pad, "thermal_bridge_angle", 45.0 if ring else 90.0)
+    size = find1(pad, "size")
+    if pad[3] == "circle" or pad[3] == "oval" and size[1] == size[2]:              # (it turns these the other way)
+        angle = -angle
+    return Join({0: "none", 1: "spokes", 2: "solid", 3: "plated"}.get(how), _num(pad, "thermal_gap"),
+                _num(pad, "thermal_bridge_width", _num(pad, "thermal_width")), angle, turn)
+
+
 def _partner(net):
     """The other half of a differential pair by KiCad's naming (D_P and D_N, CK+ and CK-), or None."""
     for i in range(len(net) - 1, -1, -1):
@@ -229,7 +241,7 @@ class _Reader:
         self.layout = Layout(name, ["F.Cu", *sorted(inner, key=lambda n: int(n[2:-3])), "B.Cu"])
         self.index = {n: i for i, n in enumerate(self.layout.layers)}
         self.numbers = {str(n[1]): str(n[2]) for n in find(root, "net") if len(n) > 2}
-        self.edges, self.tracks = [], {}
+        self.edges, self.tracks, self.zones, self.barrels = [], {}, [], []
         setup = find1(root, "setup", [])
         self.mask_margin = _num(setup, "pad_to_mask_clearance", 0.0)
         self.paste_margin = _num(setup, "pad_to_paste_clearance", 0.0)
@@ -288,9 +300,10 @@ class _Reader:
         uid, net = _text(item, "uuid") or _text(item, "tstamp"), self.net(item)
         if find1(item, "padstack") is not None:
             self.lost("a via with a shape of its own per layer", item)
-        for layer in self.kept(item, layers, named, disc(x, y, d / 2), net):
-            self.layout.copper.append(Copper("via", net, layer, disc(x, y, d / 2), "via", uid, ring=(d - hole) / 2,
-                                             width=d, path=((x, y),)))
+        own = [Copper("via", net, layer, disc(x, y, d / 2), "via", uid, ring=(d - hole) / 2, width=d, path=((x, y),))
+               for layer in layers]
+        self.layout.copper += own
+        self.barrel(item, own, layers, named, disc(x, y, hole / 2), None)
         self.layout.holes.append(Hole(net, disc(x, y, hole / 2), hole, True, "via", uid, layers, "via"))
         tent = find1(item, "tenting")
         for side, layer in ((0, 0), (1, len(self.layout.layers) - 1)):
@@ -301,15 +314,43 @@ class _Reader:
             if layer in layers and not closed:
                 self.layout.mask[side].append(disc(x, y, d / 2 + self.mask_margin))
 
-    def kept(self, item, layers, ends, shape, net):
-        """The layers on which a via or pad keeps its copper: unused ones may be without."""
-        if _text(item, "remove_unused_layers", "no") != "yes" and "remove_unused_layers" not in map(str, (
-                c for c in item if not isinstance(c, list))):
-            return layers
-        keep = set(map(str, find1(item, "zone_layer_connections", [])[1:]))
-        fixed = {ends[0], ends[-1]} if _text(item, "keep_end_layers", "no") == "yes" else set()
-        return [n for n in layers if n in fixed or self.layout.layers[n] in keep or any(
-            t.shape.intersects(shape) for t in self.tracks.get((n, net), ()))]
+    def barrel(self, item, copper, layers, ends, hole, footprint):
+        """Note a via or pad for `unused`: where its copper may be absent, and where nothing yet says it stays."""
+        off = set()
+        if hole is not None and (_text(item, "remove_unused_layers", "no") == "yes" or "remove_unused_layers" in map(
+                str, (c for c in item if not isinstance(c, list)))):
+            off = set(layers) - ({ends[0], ends[-1]} if _text(item, "keep_end_layers", "no") == "yes" else set())
+        keep = set(map(str, find1(item, "zone_layer_connections", [])[1:])) if off else ()
+        self.barrels.append((copper, set(layers), off, {n for n in off if self.layout.layers[n] not in keep}, hole,
+                             footprint))
+
+    def unused(self):
+        """Take the copper of vias and pads off the layers where nothing joins them, as KiCad does.
+
+        A track counts on its own layer. A via or pad that touches anywhere counts on every layer it
+        passes; to meet edge to edge is not to touch. Where copper may be absent, the hole has to be touched.
+        """
+        nets = {}
+        for b in self.barrels:
+            nets.setdefault(b[0][0].net, []).append(b)
+        gone = set()
+        for net, group in nets.items():
+            if not any(b[3] for b in group):
+                continue
+            near = STRtree([b[0][0].shape for b in group])
+            for b in group:
+                copper, layers, off, open_, hole, footprint = b
+                left = {n for n in open_ if not any(t.shape.intersects(hole) for t in self.tracks.get((n, net), ()))}
+                for i in near.query(copper[0].shape) if left else ():
+                    other, passes, bare, _, bore, home = group[i]
+                    if other is copper or home is not None and home is footprint or (
+                            home is not None and footprint is not None and off and bare):
+                        continue
+                    if any((hole if n in off else copper[0].shape).intersection(
+                            bore if n in bare else other[0].shape).area > 1e-6 for n in layers & passes):
+                        left -= passes
+                gone |= {id(c) for c in copper if c.layer in left}
+        self.layout.copper = [c for c in self.layout.copper if id(c) not in gone]
 
     def zone(self, item):
         cu, _ = self.on(item)
@@ -323,12 +364,29 @@ class _Reader:
             return
         own = _num(find1(item, "connect_pads", []), "clearance")
         tear = find1(find1(item, "attr", []), "teardrop") is not None
+        if not tear and cu:
+            self.pour(item, tuple(sorted(cu)), own or 0.0, uid, name)
         for fill in find(item, "filled_polygon"):
             layer = self.index.get(_text(fill, "layer"), min(cu, default=0))
             pts = _points(fill)
             if len(pts) > 2:
                 self.layout.copper.append(Copper("pour", self.net(item), layer, Polygon(pts).buffer(0),
                                                  "teardrop" if tear else "pour", uid, clearance=own))
+
+    def pour(self, item, layers, clearance, uid, name):
+        how, f = find1(item, "connect_pads", []), find1(item, "fill", [])
+        words = {"yes": "solid", "no": "none", "thru_hole_only": "plated"}
+        if _text(f, "mode") == "hatch":
+            self.lost("a hatched pour", item)
+            return
+        mode = int(_num(f, "island_removal_mode", 0))
+        for poly in find(item, "polygon"):
+            self.zones.append(Pour(
+                self.net(item), Polygon(_points(poly)).buffer(0), layers, clearance, _num(item, "min_thickness", 0.0),
+                next((words[str(w)] for w in how[1:] if str(w) in words), "spokes"), _num(f, "thermal_gap", 0.0),
+                _num(f, "thermal_bridge_width", 0.0), int(_num(item, "priority", 0)),
+                {"fillet": "round", "chamfer": "cut"}.get(_text(f, "smoothing"), ""), _num(f, "radius", 0.0),
+                {0: None, 1: 0.0}.get(mode, _num(f, "island_area_min", 0.0)), name, uid))
 
     def drawing(self, item, place=lambda p: p, part="", joined=frozenset()):
         cu, rest = self.on(item)
@@ -412,6 +470,7 @@ class _Reader:
             return affinity.translate(affinity.rotate(affinity.translate(shape, *by), -turn, origin=(0, 0)), x, y)
 
         cu, rest = self.on(p)
+        own = _num(p, "clearance", _num(footprint, "clearance"))
         hole = None
         if drill is not None:
             oval = len(drill) > 1 and str(drill[1]) == "oval"
@@ -420,11 +479,10 @@ class _Reader:
                 w, h = sizes[0], sizes[1] if oval and len(sizes) > 1 else sizes[0]
                 hole = put(_rounded(w, h, min(w, h) / 2), (0, 0))
                 self.layout.holes.append(Hole(net, hole, min(w, h), str(p[2]) != "np_thru_hole", name, uid,
-                                              tuple(range(len(self.layout.layers))), "pad", w != h))
+                                              tuple(range(len(self.layout.layers))), "pad", w != h, own))
         if find1(p, "padstack") is not None:
             self.lost("a pad with a shape of its own per layer (%s)" % name, p, place)
         shape = put(_pad_shape(p))
-        own = _num(p, "clearance", _num(footprint, "clearance"))
         plated = hole is not None and str(p[2]) != "np_thru_hole"
         bare = hole is not None and hole.buffer(1e-4).covers(shape)          # a bare hole: the drill takes all of it
         prop = _text(p, "property")
@@ -436,10 +494,12 @@ class _Reader:
                     ring = min(a - b for a, b in zip(_xy(find1(p, "size")), (w, h), strict=True)) / 2
                 else:
                     ring = shape.exterior.distance(hole.exterior) + FINE       # (the outline lies inside the curve)
+            join = _join(p, footprint, turn)
             named = sorted(cu)
-            for layer in self.kept(p, named, named, shape, net) if hole is not None else named:
-                self.layout.copper.append(Copper("pad", net, layer, shape, name, uid, ref, own, joined, ring=ring,
-                                                 edge=prop in ("pad_prop_castellated",)))
+            copper = [Copper("pad", net, layer, shape, name, uid, ref, own, joined, ring=ring,
+                             edge=prop in ("pad_prop_castellated",), join=join) for layer in named]
+            self.layout.copper += copper
+            self.barrel(p, copper, named, named, hole if plated else None, footprint)
         mask = _num(p, "solder_mask_margin", _num(footprint, "solder_mask_margin", self.mask_margin))
         paste = _num(p, "solder_paste_margin", _num(footprint, "solder_paste_margin", self.paste_margin))
         ratio = _num(p, "solder_paste_margin_ratio", _num(footprint, "solder_paste_margin_ratio", self.paste_ratio))
@@ -453,10 +513,8 @@ class _Reader:
 
     def read(self):
         order = ("segment", "arc", "via", "footprint", "zone")
-        done = {k: 0 for k in order}
-        for kind in order:                         # tracks first: which layers a via keeps depends on them
+        for kind in order:
             for item in find(self.root, kind):
-                done[kind] += 1
                 {"segment": self.track, "arc": self.track, "via": self.via, "footprint": self.footprint,
                  "zone": self.zone}[kind](item)
         known = {*order, "version", "generator", "generator_version", "general", "paper", "layers", "setup", "net",
@@ -469,6 +527,9 @@ class _Reader:
                 self.drawing(item)
             elif item[0] not in known:
                 self.lost("(%s ...)" % item[0], item)
+        self.unused()
+        # (of two pours of one priority KiCad puts the one with the greater id first)
+        self.layout.pours = sorted(self.zones, key=lambda p: p.id, reverse=True)
         self.layout.outline = _area(self.edges) if self.edges else None
         return self.layout
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.43.0
+
+Added (the first part of step 2 of `docs/concept.md`; nothing existing uses it yet)
+- `leiterbahn.pour.fill()`: fills copper pours without KiCad. Clearances, board edge, holes and rule
+  areas; pads on spokes, solid or not at all; least width; ranks; rounded or cut corners; pieces that
+  reach no pad. `filled()` gives the whole layout with its pours filled anew. Hatched pours are not
+  supported.
+- `Layout.pours` and `Copper.join`: what is asked of a pour and of a pad in it. `kicad.read` reads both.
+- `scripts/pours_against_kicad.py`: compares the pours with KiCad's, and writes them into a copy of
+  the board for KiCad to judge.
+
+Fixed
+- `check` and `kicad.read` passed over the clearance an unplated hole asks for itself
+  (`Hole.clearance`), so copper too near to such a hole was not found.
+- `kicad.read` took the rings of vias with "remove unused layers" off layers where KiCad keeps
+  them, because the via touches another via or pad of its net. Gerbers written from such a board
+  were missing those rings.
+- `check` measures gaps between tracks and vias from their middle lines. Two round ends used to be
+  up to 0.001 mm farther apart in it than on the board, so a gap could be 0.0016 mm too small
+  before it was found; now it is 0.0006.
+
 ## 0.42.0
 
 Added (step 1 of `docs/concept.md`; nothing existing uses it yet)

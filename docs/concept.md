@@ -1,7 +1,7 @@
 # Concept: Leiterbahn without KiCad
 
-2026-12-22. [Decided](#decided), and [step 1](#step-1-the-checker-and-the-export-against-kicad) is done: go on.
-The rest is not built yet.
+2026-12-22. [Decided](#decided). [Step 1](#step-1-the-checker-and-the-export-against-kicad) is done, and so are
+[the pours](#step-2-so-far-the-pours-against-kicad) of step 2. The rest is not built yet.
 
 ## The verdict
 
@@ -159,12 +159,14 @@ object, files by area after reading both back with `gerbonara`.
 | Boards | KiCad's findings also found | Missed | Only ours |
 |---|---|---|---|
 | 18 as they are | 511 | 0 | 57 |
-| the 2 largest, without their custom rules | 646 | 2 | 0 |
+| the 2 largest, without their custom rules | 648 | 0 | 0 |
 | 80 copies of ten boards with 30 defects put into each | 8,761 | 1 | 10 |
+| 30 more copies, after the corrections made in step 2 | 3,391 | 0 | 1 |
 
 - KiCad's findings of two kinds count as found where ours has another word: two pads on one spot are "no ring
   round the hole" there and "two holes in one place" here (2 per copy of one board).
-- The three missed are gaps less than 0.001 mm short of their limit. That is our tolerance.
+- The one missed is a gap less than 0.001 mm short of its limit, from before a correction made in step 2:
+  gaps between tracks and vias are now measured exactly, and found from 0.0006 mm on.
 - 45 of the 57 lie outside the outline of an unfinished board, where KiCad does not look.
 - The other 12 are a defect KiCad does not see: on the CM5 demo board the inner planes run straight
   across four unplated holes, in KiCad's own Gerbers too. The pads name only the outer layers.
@@ -190,9 +192,38 @@ the reader says so. With the text taken out of the boards, no difference wider t
 - The broken boards were loaded and saved by KiCad once before the comparison, because its DRC first
   gives a track the net of the pad it touches. Without that, 74 findings in 30 copies did not match; each
   names an object that our checker also has a finding for.
-- The Gerbers of the two largest boards were not compared, and no board has been made from our files.
+- The Gerbers of the two largest boards were not compared as a whole, and no board has been made from our
+  files. Step 2 found that rings of vias were missing there, a mistake in the reader. Corrected, all 47,448
+  rings are on the layers where KiCad's files have them.
 
 To repeat it: `scripts/against_kicad.py`, `scripts/gerbers_against_kicad.py`, `scripts/break_board.py`.
+
+## Step 2 so far: the pours against KiCad
+
+`leiterbahn.pour` fills the pours of a board by a method of its own. The question was whether its copper is as
+good as KiCad's. So KiCad's DRC judged the same boards twice: with its own pours, and with ours in their place.
+
+| Boards | Clearance faults at pours, KiCad's / ours | Open connections, KiCad's / ours |
+|---|---|---|
+| 16 boards | 0 / 0 | 148 / 148 (all on one that is not routed) |
+| the 2 largest (97 and 122 pours), without their custom rules | 196 / 0 | 0 / 0 |
+| 54 variants of nine boards, settings of pours and pads drawn at random | 1 / 0 | 1,244 / 1,243 |
+
+- The 196 are not KiCad's mistake: those pours were filled under the custom rules taken out for the test.
+- Left out of the first column: 38 faults beside text on copper, 8 on the 16 boards and 30 on the
+  variants. We do not read such text, so the pour runs into it. The reader says so.
+- Of 523 layers in the variants, 17 differ by more than 1 % in area. The ones looked into were necks of
+  exactly the least width, which one of the two fills and the other does not, and copper that two overlapping
+  pours of one net share out differently.
+- KiCad lists more narrow necks on ours (5 on one of the largest boards, where its own pours have none, and
+  1 on RoyalBlue54L). Measured with the pads and tracks of the net, no neck on RoyalBlue54L is too narrow;
+  on the large board I found none in the inner layers, and two spots beside pads on the back.
+- Filling takes 0.1 to 12 s on the 16 boards, and about 40 s on the two largest.
+
+Not done: hatched pours (reported as unread), text on copper, custom rules. Our checker does not look at
+spokes and necks yet, so for these KiCad's word is the only one we have.
+
+To repeat it: `scripts/pours_against_kicad.py`.
 
 ## Risks
 
@@ -214,7 +245,7 @@ Each step ends with a test that can stop the project. The riskiest comes first.
    them, write Gerbers, and compare both with KiCad.
    *Go on if* every difference on probe-wink and a set of open boards is explained.
    *Otherwise* stop, and port to KiCad's IPC API.
-2. **One board without KiCad.** Model, library import, pours, the existing solvers.
+2. **One board without KiCad.** Model, library import, pours (done), the existing solvers.
    *Go on if* probe-wink, rebuilt this way, is ordered, assembled and works.
 3. **Requirements all the way through.** The rules in the skills become requirement kinds and checks.
    *Go on if* the `layout-reviewer` agent finds nothing on a board that a requirement should have

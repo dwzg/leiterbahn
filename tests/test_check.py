@@ -1,5 +1,6 @@
 """The checker, on a board small enough to know the right answer by heart. Needs no KiCad."""
 import json
+import math
 
 import pytest
 
@@ -82,6 +83,13 @@ def test_clearance_is_measured_to_the_micrometre(tmp_path):
              if f.kind == "clearance")
     assert f.value == pytest.approx(0.15, abs=1e-6) and f.limit == 0.2
     assert set(f.items) == {"t", "b"} and f.layer == "F.Cu"
+
+
+def test_round_ends_are_measured_from_their_middle(tmp_path):
+    # 0.1488 mm from a track's end to a via, at an angle where the corners of both polygons are farthest
+    a = board(tmp_path, track(5, 5, 8, 9, uid="t"), via(5 - 0.5488 * 0.76, 5 - 0.5488 * 0.65, "B"))
+    gap = 0.5488 * math.hypot(0.76, 0.65) - 0.4
+    assert [f.value for f in check(a).findings if f.kind == "clearance"] == [pytest.approx(gap, abs=1e-6)]
 
 
 def test_a_pair_may_run_at_its_own_gap(tmp_path):
@@ -183,3 +191,21 @@ def test_no_fab_files_without_an_outline(tmp_path):
     assert kinds(layout) == ["outline"]
     with pytest.raises(ValueError):
         gerber.write(layout, str(tmp_path / "fab"))
+
+
+def test_a_ring_goes_from_the_layers_where_nothing_touches_it(tmp_path):
+    def rings(*items):
+        board(tmp_path, *items)
+        path = tmp_path / "b.kicad_pcb"
+        path.write_text(path.read_text().replace('(2 "B.Cu"', '(4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu"'))
+        return sorted(c.layer for c in read(str(path)).copper if c.id == "v")
+
+    v = via(5, 5)[:-1] + " (remove_unused_layers yes) (keep_end_layers yes)%s)"
+    assert rings(v % "") == [0, 3]
+    assert rings(v % ' (zone_layer_connections "In2.Cu")') == [0, 2, 3]
+    assert rings(v % "", track(5, 5, 9, 5, layer="In1.Cu")) == [0, 1, 3]
+    assert rings(v % "", track(5, 5, 9, 5, layer="In1.Cu", net="B")) == [0, 3]
+    assert rings(v % "", track(5, 5.3, 9, 5.3, layer="In1.Cu")) == [0, 3]      # on the ring, but not on the hole
+    assert rings(v % "", via(5.5, 5, uid="w")) == [0, 1, 2, 3]                 # a via of its net counts on all
+    assert rings(v % "", via(5.6, 5, uid="w")) == [0, 3]                       # edge to edge is not touching
+    assert rings(v % "", part("R1", 5.5, 5, pad(1, 0, 0))) == [0, 3]           # a pad only on its own layer
