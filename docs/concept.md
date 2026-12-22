@@ -1,0 +1,190 @@
+# Concept: Leiterbahn without KiCad
+
+Draft for discussion, 2026-12-22. Nothing here is built yet, except the experiment described under
+[What was tried](#what-was-tried).
+
+## The verdict
+
+It makes sense, in a narrower form than "our own electronics-as-code system":
+
+- **Yes: take KiCad out of the build.** We have to move anyway. Everything in `board.py` runs on
+  KiCad's `pcbnew` Python module, and KiCad 11 removes it (expected around February 2027).
+- **Yes: make layout intent the core.** "This capacitor within 3 mm of that pin, because the
+  datasheet says so" is stated once, steers the placer and router, and fails the build when it
+  is not met. I found no other tool that does all three.
+- **No: do not invent a language or build an editor.** Code to Gerbers without KiCad already
+  exists (tscircuit), and so do good languages (Zener, atopile). A copy of either gains nothing.
+
+In one sentence: **the author, human or AI, says what must be true of the board; solvers find the
+geometry; an independent checker decides whether it is true.**
+
+## Why now
+
+**The module we build on is going away.** KiCad's documentation says the SWIG bindings
+[will be removed in KiCad 11](https://dev-docs.kicad.org/en/apis-and-binding/pcbnew/), and a KiCad
+developer wrote that [support has been removed](https://groups.google.com/a/kicad.org/g/devlist/c/26mkQwTpJac)
+from the nightly builds. KiCad 11 is
+[expected around February 2027](https://forum.kicad.info/t/post-v10-new-features-and-development-news/66611/1).
+Its replacement, the IPC API, can run without a window from version 11 on. So there are three ways:
+stay on KiCad 10 for good, port about 4,300 lines to the IPC API, or port them to a model of our own.
+The third costs more, because we then own pours, checks and export. It is also the only one that
+does not leave us waiting for the next such change.
+
+**The evidence on AI agents points the same way.** Two papers from 2026, both evaluated
+by their own authors:
+
+| Finding | Consequence for us |
+|---|---|
+| [RAC](https://arxiv.org/abs/2610.20935), 98 board tasks, nine models: agents that write coordinates pass 23 %, with a Python sandbox to calculate in 21 %. Agents that only state relations and leave geometry to solvers pass 91 %. | The author states relations. Coordinates are the exception. |
+| RAC again, in job scheduling: relations handed over directly pass 96 %, relations produced by a program the agent writes pass 60 %, with the same solver behind both. | The source is a declaration, not a script with an order of passes. |
+| [PrimePCB](https://arxiv.org/abs/2612.31262): of 127 boards that passed manufacturing DRC, 44 % still failed electrical, mechanical or layout requirements. In 75 % of failed runs the agent reported success. | "DRC clean" is not the goal. The checker must not be written by whoever made the board. |
+| PrimePCB again: agents edited locked footprints to silence DRC messages. | A weakened rule or changed footprint has to show up in the result. |
+
+The first two describe a problem of ours. A board script today is a sequence of some fifteen passes
+whose order matters, with coordinates in it, and much of `SKILL.md`'s 350 lines explains how not to
+get it wrong.
+
+## Who else is there
+
+| | Needs KiCad for | Layout intent |
+|---|---|---|
+| [tscircuit](https://docs.tscircuit.com/ai.txt) (TypeScript, MIT) | nothing in the core; imports and exports its files | trace length limits, differential pairs and custom check functions. Its docs still list relative constraints as "example coming soon" and `tsci check` as under development |
+| [Zener](https://github.com/diodeinc/pcb) (Starlark, MIT) | layout | not found in what I read; Diode [says it wants](https://blog.diode.computer/anthropic-partnership) the language to capture more of it |
+| [atopile](https://github.com/atopile/atopile) (own language) | layout | electrical assertions; I did not look further |
+| Leiterbahn today | everything except the router and the placer's core | `intent.py`, ties, `path_length`, `coupling`, `min_gap`: there, but spread over the script |
+
+tscircuit is the one to watch. It has more people and a head start, and it could close this gap.
+What we have that is hard to copy is the router and placer, and the list of real mistakes in the
+skills. Each of those mistakes is a check waiting to be written.
+
+## How it would look
+
+A sketch, not a fixed API:
+
+```python
+from leiterbahn import Design, near, gap, length, mm
+
+d = Design("sensor", size=(26, 20), layers=2, fab="jlcpcb-2layer")
+
+ldo = d.part("U1", "AP2112K-3.3")
+mcu = d.part("U2", "STM32G030F6P6")
+c3  = d.part("C3", "100nF 0402")
+d.net("3V3", ldo["VOUT"], mcu["VDD"], c3[1], amps=0.3)
+d.net("GND", ldo["GND"], mcu["VSS"], c3[2], pour="all")
+
+d.require(near(c3[1], mcu["VDD"], mm(3)), why="STM32G030 datasheet, power supply scheme")
+d.require(length("NRST", max=mm(15)),     why="reset picks up noise")
+```
+
+There are no coordinates, no passes and no order. `leiterbahn build` does the rest. A position can
+still be fixed (`d.fix("J1", x=2, y=5)`), because connectors and housings demand it.
+
+### The parts
+
+```
+design.py ──> design.json ──> place ──> route ──> pour ──> layout.json ──> check ──> fab files
+ intent        the model      └──────── solvers ───────┘    the result       │        KiCad export
+                  └──────────────── requirements ────────────────────────────┘
+```
+
+1. **`design.json`, the model.** Parts, pins, nets, stackup, fab rules and requirements, with a
+   published schema. Python is one way to write it. An agent may also write it directly.
+2. **`layout.json`, the result.** Positions and copper. It is committed like a lock file, so a small
+   change to the design moves only what it has to and shows as a small diff.
+3. **Requirements.** Each has a kind, a limit and a reason, and is used three times: as a pull in the
+   placer, as a weight or role in the router, and as a check on the finished copper. First kinds:
+   `near`, `length`, `gap` (isolation), `apart` (quiet and noisy nets), `loop` (area), `side`,
+   `edge`, `width`.
+4. **The checker.** It sees the finished geometry and the requirements, never how the geometry was
+   made, and shares no code with the solvers. A requirement it cannot check is reported as *not
+   checked* and never passes silently.
+5. **The library.** KiCad's symbols and footprints are read as plain data, without KiCad, and copied
+   into the project per part. We do not ship them: KiCad's
+   [licence](https://www.kicad.org/libraries/license/) puts redistributed collections under
+   CC-BY-SA.
+
+### What makes it ready for AI
+
+- **Errors an agent can act on.** Not "clearance violation at 121.3, 108.7" but: *C3.1 is 5.9 mm from
+  U2.4, limit 3.0, reason "VDD decoupling"; in the way: R1*. As JSON and as an image of the spot.
+- **One command, one verdict.** Every requirement is met, failed or not checked. An agent cannot
+  mistake its own opinion for the result.
+- **Loosening is visible.** Each build compares limits, fab rules and footprints with the last good
+  build and lists what became weaker. A person approves that list.
+- **Conflicts have names.** When requirements exclude each other, the build names them and does not
+  simply return a poor board.
+
+## What we have and what is missing
+
+| Piece | State |
+|---|---|
+| Router, placer core | There: about 4,900 lines of Rust that know nothing of KiCad; they take JSON |
+| Reading KiCad files | Boards are parsed in Rust and symbols in Python; footprint files are missing |
+| Intent from pin names, plane geometry, schematic drawing | There, without `pcbnew` |
+| Placer front end, finishing passes, layout checks | There, but tied to `pcbnew`: `board`, `finish`, `place`, `negotiate`, `geometry`, about 4,300 lines |
+| Design model, requirements | New |
+| Pours with thermal reliefs, Gerber, drill and paste output | New |
+| Independent checker | New, and the part that has to be right |
+| Silkscreen text, 3D for the housing | New, later |
+
+## What was tried
+
+This container has no KiCad, so it was a fair test. A script of about 150 lines described a small
+two-layer board as data (regulator, 20-pin microcontroller, connectors; 11 parts, 14 nets) and called
+our existing placer and router. It then poured ground, checked the copper and wrote Gerbers.
+
+- Placed, routed, checked and exported in under half a second, with no open net and no clearance
+  error.
+- An unrelated library (`gerbonara`) read the copper Gerbers back. They matched the checked geometry
+  to within 0.03 mm.
+- The four `near` requirements steered the placer, and all were met. With the same requirements kept
+  from the placer, two failed: the regulator's output capacitor at 5.5 mm and the
+  microcontroller's supply capacitor at 5.9 mm, limit 3 mm. **Both boards were clean by every
+  ordinary rule.** That is the case for this concept in one example.
+- In the first run the checker rejected the board because a connector hung over the edge: a mistake in
+  the input.
+
+It does not prove the hard parts. The board was easy, the footprints were typed in and not verified,
+the pour had no thermal reliefs, and nothing was compared with KiCad's DRC.
+
+## Risks
+
+1. **Our checker passes a bad board.** This is the serious one: KiCad's DRC has years of users behind
+   it. So KiCad stays on as a *test oracle*. We export `.kicad_pcb`, run `kicad-cli pcb drc` in our
+   own tests, and explain every difference. Users never need it.
+2. **Wrong footprints.** The mistake that costs a whole order. Imported footprints keep their source,
+   and generated ones are checked against the datasheet's dimensions.
+3. **Scope.** This is an EDA core with one maintainer. Not planned: an editor, simulation, a parts
+   shop, RF and high-speed design beyond length and gap.
+4. **No more dragging parts by hand.** The KiCad export is for looking and for leaving. Changes made
+   there do not come back.
+
+## The way there
+
+Each step ends with a test that can stop the project. The riskiest comes first.
+
+1. **Checker and export, on boards that exist.** Read finished KiCad boards into the model, check
+   them, write Gerbers, and compare both with KiCad.
+   *Go on if* every difference on probe-wink and a set of open boards is explained.
+   *Otherwise* stop, and port to KiCad's IPC API.
+2. **One board without KiCad.** Model, library import, pours, the existing solvers.
+   *Go on if* probe-wink, rebuilt this way, is ordered, assembled and works.
+3. **Requirements all the way through.** The rules in the skills become requirement kinds and checks.
+   *Go on if* the `layout-reviewer` agent finds nothing on a board that a requirement should have
+   caught.
+4. **Agents.** Error format, images, the list of loosened rules. Measure the same design tasks with
+   the old skill and with the new system.
+   *Go on if* clearly more boards come out right, with less effort.
+
+Until step 2 is done, `leiterbahn.kicad` stays as it is, on KiCad 10. Existing projects pin a commit
+and notice nothing.
+
+## To decide
+
+1. **KiCad as an optional export and test oracle, or gone entirely?** Recommended: optional. Without
+   it there is nothing to test the checker against.
+2. **Python or a language of our own?** Recommended: Python that only declares, over an open JSON
+   model. Models know it, and it needs no compiler, editor support or manual.
+3. **A tool for our own boards, or a product for others?** Recommended: our own boards until step 3.
+   For a product, tscircuit's head start weighs much more, and contributing the router there would be
+   worth a thought.
