@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leiterbahn"
-version = "0.41.0"
+version = "0.42.0"
 description = "Circuit boards as code: KiCad schematics and boards from Python, a router of its own (all nets at once), layout checks DRC cannot do, and JLCPCB fab files."
 readme = "README.md"
 license = "MIT"
@@ -15,7 +15,8 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+layout = ["shapely>=2"]                 # leiterbahn.check, .gerber, .layout and .kicad.read
+dev = ["pytest>=8", "ruff>=0.6", "shapely>=2", "gerbonara>=1.6"]
 
 [project.urls]
 Repository = "https://github.com/dwzg/leiterbahn"

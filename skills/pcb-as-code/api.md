@@ -209,3 +209,50 @@ What a circuit needs of its layout, read from the netlist.
 - `driven(pins, nets)`: The nets an output drives: those with a pin the symbol calls an output (not an open collector) on a part that is no resistor or capacitor. An input on such a net sees a low impedance, whatever it is called: the inverting input of a follower is on its output.
 - `roles(pins, nets)`: (quiet, noisy): the nets with a pin whose name says it takes up what is near it (FB, COMP, a sense or amplifier input, a reference) and those with a pin that swings (SW, BOOT, a gate drive, a clock). Supply rails and grounds are neither, nor is a net an output drives (driven()) quiet. For negotiate(quiet=, noisy=).
 - `findings(pins, nets, at, near=4.0, node=10.0, boot=4.0)`: What the placement does not give the circuit: [(kind, ref, pad, net, mm, part, text)], worst first; part is the capacitor or resistor that is too far (None: there is none).
+
+## `leiterbahn.layout`
+
+A finished board as plain geometry: what the checker sees and the fab files are written from.
+
+- `steps(r)`: Segments per quarter circle for a circle of radius r to be true to FINE.
+- `disc(x, y, r)`: A filled circle.
+- `stroke(points, width)`: A line of round ends along points.
+- `arc(a, m, b)`: Points along the arc from a over m to b.
+- class `Copper`: One piece of copper on one layer. net "" is copper of no net.
+- class `Hole`: 
+- class `Part`: 
+- class `Keepout`: 
+- class `Rules`: Least values in mm; 0 asks for nothing.
+  - `.of(net)`: 
+- class `Layout`: 
+
+## `leiterbahn.check`
+
+Is a finished board right? Looks at its geometry only and shares no code with what made it.
+
+- class `Finding`: 
+- class `Report`: 
+  - `.ok()`: Nothing found, and nothing in the board that could not be read.
+- `clearances(layout)`: Copper of different nets nearer than the larger of what the two ask for.
+- `connections(layout)`: Nets whose copper is in more than one piece: "open" where a pad is cut off, "loose" where the piece holds no pad (a track or via that leads nowhere).
+- `edges(layout)`: Copper too near the board's edge or beyond it. An unplated slot is milled like the edge and counts as one.
+- `holes(layout)`: Holes too near foreign copper or each other, too small, or with too thin a ring round them.
+- `widths(layout)`: Tracks, vias and the rings round holes below the least the rules allow.
+- `courtyards(layout)`: Parts that stand on each other.
+- `keepouts(layout)`: Copper where a rule area allows none of its kind.
+- `check(layout)`: All of the above: Report(findings, unchecked).
+
+## `leiterbahn.gerber`
+
+Fab files from a board's geometry: Gerber X2 for copper, mask, paste and edge, Excellon for the holes.
+
+- `regions(shapes)`: Gerber lines that fill the shapes. Those with openings go first, as what clears an opening clears everything drawn before it.
+- `copper(pieces)`: Gerber lines for the copper of one layer.
+- `drills(holes, function)`: An Excellon file for these holes.
+- `write(layout, folder)`: Write the files into folder: {file name: what it is}. Raises ValueError for a board without a closed outline.
+
+## `leiterbahn.kicad.read`
+
+Read a finished .kicad_pcb and its .kicad_pro into a Layout, without KiCad.
+
+- `read(path)`: The board in a .kicad_pcb as a Layout; its rules from the .kicad_pro beside it.

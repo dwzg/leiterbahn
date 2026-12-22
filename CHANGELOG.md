@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.42.0
+
+Added (step 1 of `docs/concept.md`; nothing existing uses it yet)
+- `leiterbahn.kicad.read.read()`: a finished `.kicad_pcb` with its `.kicad_pro` as plain geometry
+  (`leiterbahn.layout`), without KiCad. What it cannot read is listed in `Layout.unread`: text on
+  copper, custom rules, shapes that differ per layer.
+- `leiterbahn.check.check()`: connections, clearances, edges, holes, widths, courtyards and rule
+  areas of such a layout, by code that shares nothing with the placer and router. The report also
+  says what was not looked at.
+- `leiterbahn.gerber.write()`: Gerber X2 and Excellon files of it. No silkscreen yet.
+- `scripts/against_kicad.py`, `gerbers_against_kicad.py` and `break_board.py`, which hold both
+  against KiCad. The results are in `docs/concept.md`.
+- These need shapely: `pip install leiterbahn[layout]`. The rest of the library does not.
+
+Fixed
+- `sexp`: a text with a line break came out of `parse()` and `dump()` with the break as the two
+  characters `\n`.
+
 ## 0.41.0
 
 Changed

@@ -1,7 +1,7 @@
 # Concept: Leiterbahn without KiCad
 
-Draft for discussion, 2026-12-22. Nothing here is built yet, except the experiment described under
-[What was tried](#what-was-tried).
+2026-12-22. [Decided](#decided), and [step 1](#step-1-the-checker-and-the-export-against-kicad) is done: go on.
+The rest is not built yet.
 
 ## The verdict
 
@@ -119,12 +119,13 @@ design.py ──> design.json ──> place ──> route ──> pour ──> l
 | Piece | State |
 |---|---|
 | Router, placer core | There: about 4,900 lines of Rust that know nothing of KiCad; they take JSON |
-| Reading KiCad files | Boards are parsed in Rust and symbols in Python; footprint files are missing |
+| Reading KiCad files | Boards (`kicad/read.py`) and symbols; footprint files are missing |
 | Intent from pin names, plane geometry, schematic drawing | There, without `pcbnew` |
 | Placer front end, finishing passes, layout checks | There, but tied to `pcbnew`: `board`, `finish`, `place`, `negotiate`, `geometry`, about 4,300 lines |
 | Design model, requirements | New |
-| Pours with thermal reliefs, Gerber, drill and paste output | New |
-| Independent checker | New, and the part that has to be right |
+| Gerber, drill, mask and paste output | There (`gerber.py`), without silkscreen |
+| Pours with thermal reliefs | New |
+| Independent checker | Geometry is there (`check.py`), requirements are new |
 | Silkscreen text, 3D for the housing | New, later |
 
 ## What was tried
@@ -147,6 +148,52 @@ our existing placer and router. It then poured ground, checked the copper and wr
 It does not prove the hard parts. The board was easy, the footprints were typed in and not verified,
 the pour had no thermal reliefs, and nothing was compared with KiCad's DRC.
 
+## Step 1: the checker and the export against KiCad
+
+The question was whether we can judge and export a board as well as KiCad 10.0.9 does. Twenty finished
+boards: probe-wink and 19 of KiCad's demo boards, from 0 to 4,900 holes. Findings were matched object by
+object, files by area after reading both back with `gerbonara`.
+
+**The checker**
+
+| Boards | KiCad's findings also found | Missed | Only ours |
+|---|---|---|---|
+| 18 as they are | 511 | 0 | 57 |
+| the 2 largest, without their custom rules | 646 | 2 | 0 |
+| 80 copies of ten boards with 30 defects put into each | 8,761 | 1 | 10 |
+
+- KiCad's findings of two kinds count as found where ours has another word: two pads on one spot are "no ring
+  round the hole" there and "two holes in one place" here (2 per copy of one board).
+- The three missed are gaps less than 0.001 mm short of their limit. That is our tolerance.
+- 45 of the 57 lie outside the outline of an unfinished board, where KiCad does not look.
+- The other 12 are a defect KiCad does not see: on the CM5 demo board the inner planes run straight
+  across four unplated holes, in KiCad's own Gerbers too. The pads name only the outer layers.
+- The ten: copper in a drilled hole where the hole rule is 0, connector pads over the edge, and one
+  arc that KiCad does not report; worked out by hand it is 0.141 mm away, with a limit of 0.15.
+- The first comparison was not this good. It showed about a dozen mistakes in the checker, now
+  corrected. The last of them, a rounding of 0.0005 mm in rings, came up in 30 copies made after the rest
+  was settled.
+
+**The fab files** (18 boards). Holes, edges, mask and paste are the same, and so is all copper but
+one kind: text on copper, on six boards (and text in the mask on a seventh). It is missing from ours, and
+the reader says so. With the text taken out of the boards, no difference wider than 0.008 mm is left.
+
+**What this does not show**
+
+- Custom rules (`.kicad_dru`) are not read, only reported as unread. With them, 357 of KiCad's findings on
+  one large board are missing from ours, and ours has 1,278 on the other that its rules allow.
+- KiCad stops at 199 findings of a kind. 211 of ours on one board and 657 on another lie beyond that and were
+  not compared.
+- Unconnected nets were compared by number, not pair by pair.
+- Not checked at all, and named in every report: silkscreen, bridges in the solder mask, thermal spokes,
+  narrow necks. KiCad checks them.
+- The broken boards were loaded and saved by KiCad once before the comparison, because its DRC first
+  gives a track the net of the pad it touches. Without that, 74 findings in 30 copies did not match; each
+  names an object that our checker also has a finding for.
+- The Gerbers of the two largest boards were not compared, and no board has been made from our files.
+
+To repeat it: `scripts/against_kicad.py`, `scripts/gerbers_against_kicad.py`, `scripts/break_board.py`.
+
 ## Risks
 
 1. **Our checker passes a bad board.** This is the serious one: KiCad's DRC has years of users behind
@@ -163,7 +210,7 @@ the pour had no thermal reliefs, and nothing was compared with KiCad's DRC.
 
 Each step ends with a test that can stop the project. The riskiest comes first.
 
-1. **Checker and export, on boards that exist.** Read finished KiCad boards into the model, check
+1. **Checker and export, on boards that exist** (done). Read finished KiCad boards into the model, check
    them, write Gerbers, and compare both with KiCad.
    *Go on if* every difference on probe-wink and a set of open boards is explained.
    *Otherwise* stop, and port to KiCad's IPC API.
@@ -179,12 +226,13 @@ Each step ends with a test that can stop the project. The riskiest comes first.
 Until step 2 is done, `leiterbahn.kicad` stays as it is, on KiCad 10. Existing projects pin a commit
 and notice nothing.
 
-## To decide
+## Decided
 
-1. **KiCad as an optional export and test oracle, or gone entirely?** Recommended: optional. Without
-   it there is nothing to test the checker against.
-2. **Python or a language of our own?** Recommended: Python that only declares, over an open JSON
-   model. Models know it, and it needs no compiler, editor support or manual.
-3. **A tool for our own boards, or a product for others?** Recommended: our own boards until step 3.
-   For a product, tscircuit's head start weighs much more, and contributing the router there would be
-   worth a thought.
+On 2026-12-22, as recommended:
+
+1. **KiCad stays as an optional export and as test oracle.** Without it there is nothing to test the
+   checker against.
+2. **Python that only declares, over an open JSON model.** No language of our own. Models know Python, and
+   it needs no compiler, editor support or manual.
+3. **A tool for our own boards until step 3**, not a product. For a product, tscircuit's head start weighs
+   much more, and contributing the router there would be worth a thought.
