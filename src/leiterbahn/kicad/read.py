@@ -3,15 +3,17 @@
 What is in the file and cannot be read ends up in Layout.unread, never silently nowhere.
 """
 import fnmatch
+import hashlib
 import json
 import math
 import os
 
-from shapely import STRtree, affinity
+from shapely import STRtree
 from shapely.geometry import LineString, Polygon, box
-from shapely.ops import polygonize, unary_union
+from shapely.ops import unary_union
 
-from ..layout import FINE, Copper, Hole, Join, Keepout, Layout, Part, Pour, Rules, arc, disc, steps, stroke
+from ..footprint import Ban, Drawing, Footprint, Pad, closed, layer_indices, load, place, save, turned
+from ..layout import Copper, Hole, Keepout, Layout, Pour, Rules, arc, disc, steps, stroke
 from .sexp import find, find1, parse
 
 
@@ -27,12 +29,6 @@ def _text(node, key, default=""):
 
 def _xy(node):
     return float(node[1]), float(node[2])
-
-
-def _turn(p, degrees):
-    """KiCad turns anticlockwise on a sheet whose y axis points down."""
-    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
-    return p[0] * c + p[1] * s, -p[0] * s + p[1] * c
 
 
 def _points(node):
@@ -52,6 +48,11 @@ def _path(item):
     get = {k: _xy(find1(item, k)) for k in ("start", "mid", "end", "center") if find1(item, k) is not None}
     if kind == "line":
         return [get["start"], get["end"]]
+    if kind == "arc" and "mid" not in get:                            # (until KiCad 5: middle, one end, angle)
+        c, a, turn = get["start"], get["end"], _num(item, "angle")
+        mid, end = ((c[0] + q[0], c[1] + q[1]) for q in (
+            turned((a[0] - c[0], a[1] - c[1]), -turn * k) for k in (0.5, 1)))
+        return arc(a, mid, end)
     if kind == "arc":
         return arc(get["start"], get["mid"], get["end"])
     if kind == "rect":
@@ -71,92 +72,210 @@ def _path(item):
     return None
 
 
-def _drawn(item, place=lambda p: p):
+def _pen(item):
+    """(line width, filled?) of a drawn shape."""
+    s = find1(item, "stroke")
+    f = find1(item, "fill")
+    return (_num(s, "width", 0.0) if s is not None else _num(item, "width", 0.0),
+            f is not None and len(f) > 1 and str(f[1] if not isinstance(f[1], list) else f[1][-1]) in ("yes", "solid"))
+
+
+def _drawn(item):
     """What a drawn shape covers."""
     path = _path(item)
     if path is None:
         return None
-    path = [place(p) for p in path]
-    s = find1(item, "stroke")
-    width = _num(s, "width", 0.0) if s is not None else _num(item, "width", 0.0)
-    f = find1(item, "fill")
-    filled = f is not None and len(f) > 1 and str(f[1] if not isinstance(f[1], list) else f[1][-1]) in ("yes", "solid")
-    shapes = []
-    if width > 0:
-        shapes.append(stroke(path, width))
-    if filled and len(path) > 3:
-        shapes.append(Polygon(path).buffer(0))
-    return unary_union(shapes) if shapes else None
+    width, filled = _pen(item)
+    return Drawing("", tuple(path), width, filled).shape()
 
 
-def _rounded(w, h, r, cut=0.0, corners=()):
-    """A rectangle about the origin with round corners of radius r, or cut by `cut` where named."""
-    if not corners:
-        r = min(r, w / 2, h / 2)
-        core = box(-w / 2 + r, -h / 2 + r, w / 2 - r, h / 2 - r)
-        return core.buffer(r, steps(r)) if r > 0 else core
-    signs = {"top_left": (-1, -1), "top_right": (1, -1), "bottom_left": (-1, 1), "bottom_right": (1, 1)}
-    body = box(-w / 2, -h / 2, w / 2, h / 2)
-    for name, (sx, sy) in signs.items():
-        x, y = sx * w / 2, sy * h / 2
-        if name in corners:
-            body = body.difference(Polygon([(x, y), (x - sx * cut, y), (x, y - sy * cut)]))
-        elif r > 0:
-            corner = Polygon([(x, y), (x - sx * r, y), (x - sx * r, y - sy * r), (x, y - sy * r)])
-            body = body.difference(corner.difference(disc(x - sx * r, y - sy * r, r)))
-    return body
+def _on(item, layers=None):
+    """(copper as in Pad.copper, other layer names) of an item; `layers` are the board's copper layers."""
+    node = find1(item, "layers") or find1(item, "layer") or []
+    cu, rest = set(), set()
+    for n in map(str, node[1:]):
+        if n == "*.Cu":
+            cu |= {"front", "inner", "back"}
+        elif n in ("F.Cu", "B.Cu", "F&B.Cu"):
+            cu |= {"front", "back"} if n[1] == "&" else {{"F": "front", "B": "back"}[n[0]]}
+        elif n.endswith(".Cu"):
+            cu.add(n)
+        elif n.startswith("*."):
+            rest |= {"F" + n[1:], "B" + n[1:]}
+        else:
+            rest.add(n)
+    if not layers and {"In%d.Cu" % k for k in range(1, 31)} <= cu:                  # (a library lists all there can be)
+        cu = {n for n in cu if not n.startswith("In")} | {"inner"}
+    return tuple(sorted(cu, key=lambda n: (n != "front", n == "back", n))), rest
 
 
-def _pad_shape(pad, grow=0.0, ratio=0.0):
-    """The copper of a pad about its place, unturned; grown by `grow` as KiCad grows an opening in the
-    mask, and by `ratio` of its size as it does one in the paste."""
-    kind = str(pad[3])
-    w, h = _xy(find1(pad, "size"))
-    if ratio:
-        w, h = max(0.0, w + 2 * (grow + ratio * w)), max(0.0, h + 2 * (grow + ratio * h))
-        if min(w, h) <= 0:
-            return Polygon()
-        if kind != "custom":
-            sized = [["size", w, h] if isinstance(n, list) and n[0] == "size" else n for n in pad]
-            return _pad_shape(sized)
-        grow, (w, h) = grow + ratio * min(_xy(find1(pad, "size"))), _xy(find1(pad, "size"))
-    if kind == "custom":
-        anchor = _text(find1(pad, "options", []), "anchor", "circle")
+def _sides(names, kind):
+    return tuple(side for s, side in (("F", "front"), ("B", "back")) if "%s.%s" % (s, kind) in names)
+
+
+def _uid(item):
+    return _text(item, "uuid") or _text(item, "tstamp")
+
+
+def _pad(p, footprint, angle, layers=None):
+    """A (pad ...) as Pad. Its angle in a board is the whole one, with that of its footprint."""
+    at, form, kind = find1(p, "at"), str(p[3]), str(p[2])
+    turn = (float(at[3]) if len(at) > 3 else 0.0) - angle
+    size = _xy(find1(p, "size"))
+    if form == "circle":
+        size = size[0], size[0]
+    cu, rest = _on(p, layers)
+    out = Pad(str(p[1]), _xy(at), size, turn, copper=cu, mask=_sides(rest, "Mask"), paste=_sides(rest, "Paste"),
+              id=_uid(p))
+    drill = find1(p, "drill")
+    if drill is not None:
+        sizes = [float(v) for v in drill[1:] if not isinstance(v, list) and v != "oval"]
+        if sizes:
+            out.drill = (sizes[0], sizes[1] if str(drill[1]) == "oval" and len(sizes) > 1 else sizes[0])
+            out.plated = kind != "np_thru_hole"
+        if find1(drill, "offset") is not None:
+            out.offset = _xy(find1(drill, "offset"))
+    w, h = size
+    anchor = _text(find1(p, "options", []), "anchor", "circle")
+    if form in ("circle", "oval"):
+        out.radius = min(w, h) / 2
+    elif form == "roundrect":
+        out.radius = _num(p, "roundrect_rratio", 0.0) * min(w, h)
+        out.corners = tuple(str(c) for c in find1(p, "chamfer", [])[1:])
+        out.cut = _num(p, "chamfer_ratio", 0.0) * min(w, h) if out.corners else 0.0
+    elif form == "trapezoid":
+        dy, dx = _xy(find1(p, "rect_delta", [None, 0, 0]))
+        out.sharp = True                                                            # (it rounds other shapes)
+        out.shape = ((((-w / 2 - dx / 2, h / 2 + dy / 2), (w / 2 + dx / 2, h / 2 - dy / 2),
+                       (w / 2 - dx / 2, -h / 2 + dy / 2), (-w / 2 + dx / 2, -h / 2 - dy / 2)),),)
+    elif form == "custom":
         parts = [box(-w / 2, -h / 2, w / 2, h / 2) if anchor == "rect" else disc(0, 0, w / 2)]
-        parts += [s for s in map(_drawn, find1(pad, "primitives", [])[1:]) if s is not None]
-        shape = unary_union(parts)
-        return shape.buffer(grow, steps(abs(grow))) if grow else shape
-    if grow and (kind == "trapezoid" or kind == "rect" and grow < 0):              # (it rounds what it enlarges)
-        shape = _pad_shape(pad)
-        return shape.buffer(grow, join_style="mitre")
-    if grow:
-        return _pad_shape(pad).buffer(grow, steps(abs(grow)))
-    if kind == "circle":
-        return disc(0, 0, w / 2)
-    if kind == "oval":
-        return _rounded(w, h, min(w, h) / 2)
-    if kind == "roundrect":
-        least = min(w, h)
-        c = find1(pad, "chamfer", [])
-        return _rounded(w, h, _num(pad, "roundrect_rratio", 0.0) * least, _num(pad, "chamfer_ratio", 0.0) * least,
-                        [str(x) for x in c[1:]])
-    if kind == "trapezoid":
-        dy, dx = _xy(find1(pad, "rect_delta", [None, 0, 0]))
-        return Polygon([(-w / 2 - dx / 2, h / 2 + dy / 2), (w / 2 + dx / 2, h / 2 - dy / 2),
-                        (w / 2 - dx / 2, -h / 2 + dy / 2), (-w / 2 + dx / 2, -h / 2 - dy / 2)])
-    return box(-w / 2, -h / 2, w / 2, h / 2)
-
-
-def _join(pad, footprint, turn):
-    """How a pad asks to be tied to a pour."""
-    how = _num(pad, "zone_connect", _num(footprint, "zone_connect"))
-    ring = pad[3] == "circle" or pad[3] == "custom" and _text(find1(pad, "options", []), "anchor", "circle") == "circle"
-    angle = _num(pad, "thermal_bridge_angle", 45.0 if ring else 90.0)
-    size = find1(pad, "size")
-    if pad[3] == "circle" or pad[3] == "oval" and size[1] == size[2]:              # (it turns these the other way)
+        parts += [s for s in map(_drawn, find1(p, "primitives", [])[1:]) if s is not None]
+        whole = unary_union(parts)
+        out.shape = tuple(tuple(tuple(ring.coords[:-1]) for ring in (g.exterior, *g.interiors))
+                          for g in getattr(whole, "geoms", [whole]))
+    for name, key in (("clearance", "clearance"), ("mask_margin", "solder_mask_margin"),
+                      ("paste_margin", "solder_paste_margin"), ("paste_ratio", "solder_paste_margin_ratio")):
+        setattr(out, name, _num(p, key, _num(footprint, key)))
+    if out.paste_ratio is None:                                                     # (a footprint calls it so)
+        out.paste_ratio = _num(footprint, "solder_paste_ratio")
+    how = _num(p, "zone_connect", _num(footprint, "zone_connect"))
+    out.join = {0: "none", 1: "spokes", 2: "solid", 3: "plated"}.get(how)
+    out.gap = _num(p, "thermal_gap")
+    out.spoke = _num(p, "thermal_bridge_width", _num(p, "thermal_width"))
+    ring = form == "circle" or form == "custom" and anchor == "circle"
+    angle = _num(p, "thermal_bridge_angle", 45.0 if ring else 90.0)
+    if form == "circle" or form == "oval" and w == h:                              # (it turns these the other way)
         angle = -angle
-    return Join({0: "none", 1: "spokes", 2: "solid", 3: "plated"}.get(how), _num(pad, "thermal_gap"),
-                _num(pad, "thermal_bridge_width", _num(pad, "thermal_width")), angle, turn)
+    out.spoke_angle = angle
+    out.edge = _text(p, "property") == "pad_prop_castellated"
+    return out
+
+
+def _trimmed(item):
+    return _text(item, "remove_unused_layers", "no") == "yes" or "remove_unused_layers" in map(
+        str, (c for c in item if not isinstance(c, list)))
+
+
+BANS = {"tracks": "track", "vias": "via", "pads": "pad", "copperpour": "pour"}
+
+
+def _bans(zone):
+    """What a (zone ...) with a (keepout ...) in it forbids."""
+    return tuple(v for k, v in BANS.items() if _text(find1(zone, "keepout"), k) == "not_allowed")
+
+
+def _footprint(item, name, angle=0.0, layers=None):
+    """A (footprint ...) as Footprint. Areas in it are left to the caller: a board gives them its own coordinates."""
+    f = Footprint(name, text=_text(item, "descr"), flags=[str(a) for a in find1(item, "attr", [])[1:]])
+    f.ties = [str(g).replace(" ", "").split(",") for g in find1(item, "net_tie_pad_groups", [])[1:]]
+
+    def lost(what, d):
+        at = find1(d, "at") or find1(d, "start")
+        f.unread.append((what, *(_xy(at) if at is not None else (0.0, 0.0))))
+
+    for p in find(item, "pad"):
+        if find1(p, "padstack") is not None:
+            lost("a pad with a shape of its own per layer (%s)" % p[1], p)
+        f.pads.append(_pad(p, item, angle, layers))
+    for d in item:
+        if not isinstance(d, list) or not str(d[0]).startswith(("fp_", "property", "image", "barcode")):
+            continue
+        cu, rest = _on(d, layers)
+        path = _path(d) if d[0].startswith("fp_") and not d[0].startswith("fp_text") else None
+        if path is None:
+            for where in _written(cu, rest) if _text(d, "hide") != "yes" else ():
+                lost(where, d)
+            continue
+        if "Margin" in rest:
+            lost("a line on the Margin layer", d)
+        if "Edge.Cuts" in rest:
+            f.edges.append(tuple(path))
+        for side in _sides(rest, "CrtYd"):
+            f.courtyard.setdefault(side, []).append(tuple(path))
+        width, filled = _pen(d)
+        on = ["copper " + n for n in cu]
+        on += ["%s %s" % (what, side) for what, layer in (("mask", "Mask"), ("paste", "Paste"), ("silk", "SilkS"),
+                                                          ("fab", "Fab")) for side in _sides(rest, layer)]
+        f.drawings += [Drawing(where, tuple(path), width, filled,
+                               _num(d, "solder_mask_margin", 0.0) if where.startswith("mask") else 0.0, _uid(d))
+                       for where in on]
+    return f
+
+
+def _written(cu, rest):
+    """What to say of a text or picture on layers whose content reaches the copper, the mask or the paste."""
+    reached = ("copper", cu), ("the mask", _sides(rest, "Mask")), ("the paste", _sides(rest, "Paste"))
+    return ["text or picture on " + w for w, there in reached if there]
+
+
+def footprint(path, name=None):
+    """The footprint in a .kicad_mod file."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    root = parse(raw.decode("utf-8"))
+    if root[0] not in ("footprint", "module"):
+        raise ValueError("%s: not a footprint" % path)
+    f = _footprint(root, name or os.path.splitext(os.path.basename(path))[0])
+    for z in find(root, "zone"):
+        if find1(z, "keepout") is None:
+            f.unread.append(("a pour that comes with the part", 0.0, 0.0))
+            continue
+        f.bans += [Ban(tuple(_points(poly)), _on(z)[0], _bans(z), _text(z, "name")) for poly in find(z, "polygon")]
+    if any(_trimmed(p) for p in find(root, "pad")):
+        f.unread.append(("pads to be without rings where nothing joins them: the rings stay", 0.0, 0.0))
+    f.source = {"from": name or os.path.basename(path), "sha256": hashlib.sha256(raw).hexdigest()}
+    made = " ".join(filter(None, (_text(root, "generator"), _text(root, "generator_version"))))
+    if made:
+        f.source["made by"] = made
+    return f
+
+
+def take(name, folder, libraries):
+    """The footprint "library:name" from the project's folder of footprints. If it is not there yet it is read from the
+    first of the `libraries` (folders of .pretty folders) that has it, and written there. What is in the
+    project stays as it is, whatever becomes of the library: see `changed`."""
+    path = os.path.join(folder, name.replace(":", "/") + ".json")
+    if not os.path.exists(path):
+        f = footprint(_find(name, libraries), name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        save(f, path)
+    return load(path)
+
+
+def changed(footprint_, libraries):
+    """Is the library's footprint another one now than when this one was taken from it?"""
+    with open(_find(footprint_.source["from"], libraries), "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest() != footprint_.source["sha256"]
+
+
+def _find(name, libraries):
+    library, _, part = name.partition(":")
+    tried = [os.path.join(d, library + ".pretty", part + ".kicad_mod") for d in libraries]
+    for path in tried:
+        if part and os.path.exists(path):
+            return path
+    raise FileNotFoundError("no footprint %s in %s" % (name, ", ".join(tried) or "no library"))
 
 
 def _partner(net):
@@ -204,34 +323,6 @@ def _rules(project, nets):
     return r
 
 
-def _rings(paths):
-    """The areas closed by lines whose ends meet, as polygons; ends up to 0.02 mm apart are joined."""
-    ends = {}
-
-    def snap(p):
-        for q in ends:
-            if math.dist(p, q) < 0.02:
-                return q
-        ends[p] = True
-        return p
-
-    lines = []
-    for path in paths:
-        path = [snap(path[0]), *path[1:-1], snap(path[-1])]
-        lines += [seg for seg in zip(path, path[1:], strict=False) if seg[0] != seg[1]]
-    return list(polygonize(unary_union([LineString(s) for s in lines]))) if lines else []
-
-
-def _area(paths):
-    """What closed lines enclose, those inside others cut out of them."""
-    faces = [Polygon(f.exterior) for f in _rings(paths)]
-    out = Polygon()
-    for f in sorted({f.wkb: f for f in faces}.values(), key=lambda f: -f.area):
-        out = out.symmetric_difference(f) if out.contains(f.representative_point()) or not out.intersects(
-            f.representative_point()) else out
-    return out if not out.is_empty else None
-
-
 class _Reader:
     def __init__(self, root, name):
         self.root = root
@@ -264,29 +355,19 @@ class _Reader:
 
     def on(self, item):
         """(copper layer indices, other layer names) of an item."""
-        node = find1(item, "layers") or find1(item, "layer") or []
-        cu, rest = set(), set()
-        for n in map(str, node[1:]):
-            if n in ("*.Cu", "F&B.Cu"):
-                cu |= set(range(len(self.layout.layers))) if n == "*.Cu" else {0, len(self.layout.layers) - 1}
-            elif n in self.index:
-                cu.add(self.index[n])
-            elif n.startswith("*."):
-                rest |= {"F" + n[1:], "B" + n[1:]}
-            else:
-                rest.add(n)
-        return cu, rest
+        cu, rest = _on(item, self.layout.layers)
+        return set(layer_indices(cu, self.layout.layers)), rest
 
-    def lost(self, what, item, place=lambda p: p):
+    def lost(self, what, item):
         at = find1(item, "at") or find1(item, "start")
-        self.layout.unread.append((what, *(place(_xy(at)) if at is not None else (0.0, 0.0))))
+        self.layout.unread.append((what, *(_xy(at) if at is not None else (0.0, 0.0))))
 
     # ---- one method per kind of thing in the file
     def track(self, item):
         a, b = _xy(find1(item, "start")), _xy(find1(item, "end"))
         w = _num(item, "width")
         path = arc(a, _xy(find1(item, "mid")), b) if item[0] == "arc" else [a, b]
-        net, uid = self.net(item), _text(item, "uuid") or _text(item, "tstamp")
+        net, uid = self.net(item), _uid(item)
         for layer in self.on(item)[0]:
             piece = Copper("track", net, layer, stroke(path, w), "track", uid, width=w, path=tuple(path))
             self.layout.copper.append(piece)
@@ -297,7 +378,7 @@ class _Reader:
         d, hole = _num(item, "size"), _num(item, "drill", 0.0)
         named = sorted(self.on(item)[0])
         layers = tuple(range(named[0], named[-1] + 1))
-        uid, net = _text(item, "uuid") or _text(item, "tstamp"), self.net(item)
+        uid, net = _uid(item), self.net(item)
         if find1(item, "padstack") is not None:
             self.lost("a via with a shape of its own per layer", item)
         own = [Copper("via", net, layer, disc(x, y, d / 2), "via", uid, ring=(d - hole) / 2, width=d, path=((x, y),))
@@ -317,8 +398,7 @@ class _Reader:
     def barrel(self, item, copper, layers, ends, hole, footprint):
         """Note a via or pad for `unused`: where its copper may be absent, and where nothing yet says it stays."""
         off = set()
-        if hole is not None and (_text(item, "remove_unused_layers", "no") == "yes" or "remove_unused_layers" in map(
-                str, (c for c in item if not isinstance(c, list)))):
+        if hole is not None and _trimmed(item):
             off = set(layers) - ({ends[0], ends[-1]} if _text(item, "keep_end_layers", "no") == "yes" else set())
         keep = set(map(str, find1(item, "zone_layer_connections", [])[1:])) if off else ()
         self.barrels.append((copper, set(layers), off, {n for n in off if self.layout.layers[n] not in keep}, hole,
@@ -354,13 +434,11 @@ class _Reader:
 
     def zone(self, item):
         cu, _ = self.on(item)
-        uid, name = _text(item, "uuid") or _text(item, "tstamp"), _text(item, "name")
-        ban = find1(item, "keepout")
-        if ban is not None:
-            words = {"tracks": "track", "vias": "via", "pads": "pad", "copperpour": "pour"}
-            bans = frozenset(v for k, v in words.items() if _text(ban, k) == "not_allowed")
+        uid, name = _uid(item), _text(item, "name")
+        if find1(item, "keepout") is not None:
             for poly in find(item, "polygon"):
-                self.layout.keepouts.append(Keepout(name, Polygon(_points(poly)).buffer(0), tuple(cu), bans, uid))
+                self.layout.keepouts.append(Keepout(name, Polygon(_points(poly)).buffer(0), tuple(cu),
+                                                    frozenset(_bans(item)), uid))
             return
         own = _num(find1(item, "connect_pads", []), "clearance")
         tear = find1(find1(item, "attr", []), "teardrop") is not None
@@ -388,27 +466,21 @@ class _Reader:
                 {"fillet": "round", "chamfer": "cut"}.get(_text(f, "smoothing"), ""), _num(f, "radius", 0.0),
                 {0: None, 1: 0.0}.get(mode, _num(f, "island_area_min", 0.0)), name, uid))
 
-    def drawing(self, item, place=lambda p: p, part="", joined=frozenset()):
+    def drawing(self, item):
         cu, rest = self.on(item)
-        if item[0].endswith(("_text", "_text_box", "image", "dimension", "table", "barcode")) or item[0] == "property":
-            hidden = _text(item, "hide") == "yes"
-            for where in ("copper",) * bool(cu) + ("the mask",) * bool(rest & {"F.Mask", "B.Mask"}) + (
-                    "the paste",) * bool(rest & {"F.Paste", "B.Paste"}):
-                if not hidden:
-                    self.lost("text or picture on " + where, item, place)
+        if item[0].endswith(("_text", "_text_box", "image", "dimension", "table", "barcode")):
+            for where in _written(cu, rest) if _text(item, "hide") != "yes" else ():
+                self.lost(where, item)
             return
         if "Margin" in rest:
-            self.lost("a line on the Margin layer", item, place)
+            self.lost("a line on the Margin layer", item)
         if "Edge.Cuts" in rest:
-            path = _path(item)
-            self.edges.append([place(p) for p in path])
-        shape = _drawn(item, place) if cu or rest & {"F.Mask", "B.Mask", "F.Paste", "B.Paste"} else None
+            self.edges.append(_path(item))
+        shape = _drawn(item) if cu or rest & {"F.Mask", "B.Mask", "F.Paste", "B.Paste"} else None
         if shape is None:
             return
         for layer in cu:
-            self.layout.copper.append(Copper("drawing", self.net(item), layer, shape, (part + " drawing").strip(),
-                                             _text(item, "uuid") or _text(item, "tstamp"), part, joined=joined,
-                                             tie=bool(joined)))
+            self.layout.copper.append(Copper("drawing", self.net(item), layer, shape, "drawing", _uid(item)))
         for side, s in enumerate("FB"):
             if s + ".Mask" in rest:
                 self.layout.mask[side].append(shape.buffer(_num(item, "solder_mask_margin", 0.0)))
@@ -417,99 +489,21 @@ class _Reader:
 
     def footprint(self, item):
         at = find1(item, "at")
-        origin, angle = _xy(at), float(at[3]) if len(at) > 3 else 0.0
-
-        def place(p):
-            t = _turn(p, angle)
-            return origin[0] + t[0], origin[1] + t[1]
-
+        angle = float(at[3]) if len(at) > 3 else 0.0
         ref = next((str(p[2]) for p in find(item, "property") if p[1] == "Reference"), None) or next(
             (str(t[2]) for t in find(item, "fp_text") if t[1] == "reference"), "")
-        pads = find(item, "pad")
-        groups = [set(g.replace(" ", "").split(",")) for g in map(str, find1(item, "net_tie_pad_groups", [])[1:])]
-        jumps = _text(item, "duplicate_pad_numbers_are_jumpers", "no") == "yes"
-        ids = {}
-        for p in pads:
-            ids.setdefault(str(p[1]), set()).add(_text(p, "uuid") or _text(p, "tstamp"))
-        drawings = {_text(d, "uuid") or _text(d, "tstamp") for d in item
-                    if isinstance(d, list) and str(d[0]).startswith("fp_")}
-        tied = frozenset(i for g in groups for n in g for i in ids.get(n, ()))
-        for p in pads:
-            number = str(p[1])
-            mates = {i for g in groups if number in g for n in g for i in ids.get(n, ())}
-            if mates:
-                mates |= drawings
-            if number:
-                mates |= ids[number]
-            self.pad(p, ref, place, angle, item, frozenset(mates), jumps)
-        yards = {"F.CrtYd": [], "B.CrtYd": []}
-        for d in item:
-            if not isinstance(d, list) or not str(d[0]).startswith(("fp_", "property", "image", "barcode")):
-                if isinstance(d, list) and d[0] == "zone":
-                    self.zone(d)
-                continue
-            layer = _text(d, "layer")
-            if layer in yards and _path(d) is not None:
-                yards[layer].append([place(q) for q in _path(d)])
-            else:
-                self.drawing(d, place, ref, tied | drawings if tied else frozenset())
-        self.layout.parts.append(Part(ref, *(_area(yards[k]) if yards[k] else None for k in yards),
-                                      _text(item, "uuid") or _text(item, "tstamp")))
-
-    def pad(self, p, ref, place, angle, footprint, joined, jumps):
-        at = find1(p, "at")
-        turn = float(at[3]) if len(at) > 3 else 0.0
-        x, y = place(_xy(at))
-        uid, net = _text(p, "uuid") or _text(p, "tstamp"), self.net(p)
-        name = "%s.%s" % (ref, p[1])
-        drill = find1(p, "drill")
-        off = _xy(find1(drill, "offset")) if drill is not None and find1(drill, "offset") is not None else (0.0, 0.0)
-
-        def put(shape, by=off):
-            # (shapely turns the other way round on a y axis that points down)
-            return affinity.translate(affinity.rotate(affinity.translate(shape, *by), -turn, origin=(0, 0)), x, y)
-
-        cu, rest = self.on(p)
-        own = _num(p, "clearance", _num(footprint, "clearance"))
-        hole = None
-        if drill is not None:
-            oval = len(drill) > 1 and str(drill[1]) == "oval"
-            sizes = [float(v) for v in drill[1:] if not isinstance(v, list) and v != "oval"]
-            if sizes:
-                w, h = sizes[0], sizes[1] if oval and len(sizes) > 1 else sizes[0]
-                hole = put(_rounded(w, h, min(w, h) / 2), (0, 0))
-                self.layout.holes.append(Hole(net, hole, min(w, h), str(p[2]) != "np_thru_hole", name, uid,
-                                              tuple(range(len(self.layout.layers))), "pad", w != h, own))
-        if find1(p, "padstack") is not None:
-            self.lost("a pad with a shape of its own per layer (%s)" % name, p, place)
-        shape = put(_pad_shape(p))
-        plated = hole is not None and str(p[2]) != "np_thru_hole"
-        bare = hole is not None and hole.buffer(1e-4).covers(shape)          # a bare hole: the drill takes all of it
-        prop = _text(p, "property")
-        if cu and not bare:
-            ring = (0.0 if plated else None)
-            if plated and shape.geom_type == "Polygon" and shape.contains(hole):
-                plain = p[3] in ("circle", "oval", "rect", "roundrect") and find1(p, "chamfer") is None
-                if plain and off == (0.0, 0.0):
-                    ring = min(a - b for a, b in zip(_xy(find1(p, "size")), (w, h), strict=True)) / 2
-                else:
-                    ring = shape.exterior.distance(hole.exterior) + FINE       # (the outline lies inside the curve)
-            join = _join(p, footprint, turn)
-            named = sorted(cu)
-            copper = [Copper("pad", net, layer, shape, name, uid, ref, own, joined, ring=ring,
-                             edge=prop in ("pad_prop_castellated",), join=join) for layer in named]
-            self.layout.copper += copper
-            self.barrel(p, copper, named, named, hole if plated else None, footprint)
-        mask = _num(p, "solder_mask_margin", _num(footprint, "solder_mask_margin", self.mask_margin))
-        paste = _num(p, "solder_paste_margin", _num(footprint, "solder_paste_margin", self.paste_margin))
-        ratio = _num(p, "solder_paste_margin_ratio", _num(footprint, "solder_paste_margin_ratio", self.paste_ratio))
-        if not cu:                                      # an opening of its own is drawn at the size it has
-            mask = paste = ratio = 0.0
-        for side, s in enumerate("FB"):
-            if s + ".Mask" in rest:
-                self.layout.mask[side].append(put(_pad_shape(p, mask)))
-            if s + ".Paste" in rest:
-                self.layout.paste[side].append(put(_pad_shape(p, paste, ratio)))
+        f = _footprint(item, str(item[1]), angle, self.layout.layers)
+        source = {id(p): n for p, n in zip(f.pads, find(item, "pad"), strict=True)}
+        made, edges = place(self.layout, f, ref, _xy(at), angle, nets=lambda p: self.net(source[id(p)]),
+                            mask_margin=self.mask_margin, paste_margin=self.paste_margin, paste_ratio=self.paste_ratio,
+                            id=_uid(item))
+        for pad, copper, bore in made:
+            if copper:
+                named = [c.layer for c in copper]
+                self.barrel(source[id(pad)], copper, named, named, bore if pad.plated else None, item)
+        self.edges += edges
+        for zone in find(item, "zone"):
+            self.zone(zone)
 
     def read(self):
         order = ("segment", "arc", "via", "footprint", "zone")
@@ -530,7 +524,14 @@ class _Reader:
         self.unused()
         # (of two pours of one priority KiCad puts the one with the greater id first)
         self.layout.pours = sorted(self.zones, key=lambda p: p.id, reverse=True)
-        self.layout.outline = _area(self.edges) if self.edges else None
+        self.layout.outline = closed(self.edges) if self.edges else None
+        lines = unary_union([LineString(path) for path in self.edges if len(path) > 1])
+        if self.layout.outline is not None:
+            lines = lines.difference(self.layout.outline.boundary.buffer(0.025))
+        left = lines.buffer(0.01)
+        for piece in getattr(left, "geoms", [] if left.is_empty else [left]):
+            at = piece.representative_point()
+            self.layout.unread.append(("a line of the board's edge that closes nothing", at.x, at.y))
         return self.layout
 
 

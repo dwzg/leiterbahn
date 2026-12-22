@@ -228,6 +228,31 @@ A finished board as plain geometry: what the checker sees and the fab files are 
   - `.of(net)`: 
 - class `Layout`: 
 
+## `leiterbahn.footprint`
+
+The land pattern of a part as plain data: its pads, holes, courtyard and drawings.
+
+- class `Pad`: One pad. `at` is where its hole is, or its middle.
+- class `Drawing`: A line along `path`, or the area in it. Curves are already points.
+  - `.shape()`: 
+- class `Ban`: An area where the part allows no copper of some kind.
+- class `Footprint`: 
+  - `.numbered()`: The pads that have a number, by number.
+- `dumps(footprint)`: The footprint as JSON text, one line for each pad and drawing. What has its usual value is left out.
+- `loads(text)`: The footprint in a JSON text. A key it does not know is an error: it may be a limit that would be lost.
+- `save(footprint, path)`: 
+- `load(path)`: 
+- `turned(p, degrees)`: The point turned about the origin, anticlockwise as seen on a sheet whose y axis points down.
+- `outline(pad)`: The copper of a pad where it lies in the footprint.
+- `hole(pad)`: The drilled hole of a pad where it lies in the footprint, or None.
+- `closed(paths)`: What closed lines enclose, those inside others cut out of them; None where nothing is closed. Loose ends up to 0.02 mm apart are joined.
+- `flipped(footprint, layers=())`: The footprint as it lies on the back: mirrored top to bottom, front and back exchanged. A single inner layer has its counterpart only among the board's copper `layers`.
+- `layer_indices(names, layers)`: The indices in `layers` of the copper layers named as in Pad.copper.
+- `place(layout, footprint, ref, at=(0.0, 0.0), turn=0.0, side='front', nets=None, mask_margin=0.0, paste_margin=0.0, paste_ratio=0.0, id='')`: Put a footprint on a layout. `nets` gives the net of a pad's number, or is a function of the Pad. The margins are the board's, for pads that have none. Lines of the board's edge are not joined to the layout's outline but returned, with what was made of each pad: ([(pad, [Copper], hole)], edges).
+- `measure(footprint)`: What to hold against the drawing in a datasheet, in mm: how many pads and numbers there are, the least distance between neighbours in a row (pitch), the copper from edge to edge (span) and between the rows (inside), the commonest pad, the largest one where it is another, the drills and the courtyard.
+- `leads(pins, pitch, span, length, width, sides=2, across=None)`: The feet of a package with rows of leads on two or four sides, numbered anticlockwise from the top left: {number: (as drawn, as large as it may be)}, for `fits`.
+- `fits(footprint, feet, least=0.9)`: Do the feet of a package land on the pads of their number? `feet` is what `leads` gives, or {number: (x, y, width, height)}. Returns {"turn": the turn at which it fits best, "findings": [...], and the copper beyond the feet in mm at "toe", "heel" and "side", the least of all pads}.
+
 ## `leiterbahn.pour`
 
 Fill the pours of a board: copper round everything foreign, tied to the pads of its own net.
@@ -264,4 +289,7 @@ Fab files from a board's geometry: Gerber X2 for copper, mask, paste and edge, E
 
 Read a finished .kicad_pcb and its .kicad_pro into a Layout, without KiCad.
 
+- `footprint(path, name=None)`: The footprint in a .kicad_mod file.
+- `take(name, folder, libraries)`: The footprint "library:name" from the project's folder of footprints. If it is not there yet it is read from the first of the `libraries` (folders of .pretty folders) that has it, and written there. What is in the project stays as it is, whatever becomes of the library: see `changed`.
+- `changed(footprint_, libraries)`: Is the library's footprint another one now than when this one was taken from it?
 - `read(path)`: The board in a .kicad_pcb as a Layout; its rules from the .kicad_pro beside it.

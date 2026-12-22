@@ -4,12 +4,12 @@
 
 ```
 src/leiterbahn/      the library (kicad/: needs pcbnew, but for sexp, read, netlist and schematic drawing)
-                     layout, pour, check, gerber: a board as geometry, without KiCad (needs shapely)
+                     layout, footprint, pour, check, gerber: a board as geometry, without KiCad (needs shapely)
 tests/               pytest; tests needing pcbnew skip themselves
 skills/<skill>/      SKILL.md plus reference files, loaded on demand
 agents/<agent>.md    subagents
 .claude-plugin/      plugin manifest and its one-entry marketplace
-scripts/             against_kicad, gerbers_against_kicad, pours_against_kicad, break_board: hold check, gerber and pour against KiCad
+scripts/             *_against_kicad, break_board: hold check, gerber, pour and footprint against KiCad
 scripts/gen_api.py   regenerates skills/pcb-as-code/api.md from the source
 router/              leiterbahn-route, the router (Rust); kicad/negotiate.py builds and runs it
 ```

@@ -18,6 +18,7 @@ import sys
 import tempfile
 import warnings
 
+import numpy as np
 import shapely
 from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
@@ -86,10 +87,19 @@ def holes(paths):
 
 def unlike(a, b, drilled=Polygon()):  # noqa: B008
     """Area in one but not the other, slivers left out and what the drill takes away."""
-    parts = shapely.get_parts(shapely.get_parts(a.symmetric_difference(b)))
+    parts = []
+    for one, other in ((a, b), (b, a)):                                       # (piece by piece: all at once is slow)
+        one, other = shapely.get_parts(one), shapely.get_parts(other)
+        meets = [[] for _ in one]
+        for i, j in shapely.STRtree(other).query(one, predicate="intersects").T.tolist():
+            meets[i].append(j)
+        parts += [s.difference(shapely.unary_union(other[at])) for s, at in zip(one, meets, strict=True)]
+    parts = shapely.get_parts(shapely.get_parts(parts))
     parts = parts[shapely.area(parts) > math.pi * TOL ** 2]                   # (no disc of radius TOL fits into less)
     thick = shapely.unary_union(shapely.buffer(parts, -TOL, 4)).buffer(TOL, 4)
-    return thick.difference(drilled).buffer(-TOL, 4).buffer(TOL, 4)
+    if not thick.is_empty and not drilled.is_empty:
+        thick = thick.difference(drilled)
+    return thick.buffer(-TOL, 4).buffer(TOL, 4)
 
 
 def main(board, theirs, out=None):
@@ -122,10 +132,13 @@ def main(board, theirs, out=None):
     a = sorted(holes(glob.glob(os.path.join(glob.escape(keep), "*.drl"))))
     b = sorted(holes(glob.glob(os.path.join(glob.escape(theirs), "*.drl"))))
 
-    def near(p, q):
-        return p[5] == q[5] and all(abs(x - y) < 0.0021 for x, y in zip(p[:5], q[:5], strict=True))
+    def alone(some, others):
+        tree = shapely.STRtree(shapely.points([q[:2] for q in others] or np.zeros((0, 2))))
+        return [p for p in some if not any(
+            p[5] == others[i][5] and all(abs(x - y) < 0.0021 for x, y in zip(p[:5], others[i][:5], strict=True))
+            for i in tree.query(Point(p[:2]), predicate="dwithin", distance=0.01))]
 
-    lone = [p for p in a if not any(near(p, q) for q in b)], [q for q in b if not any(near(p, q) for p in a)]
+    lone = alone(a, b), alone(b, a)
     bad += sum(map(len, lone))
     print("%s holes: %d, KiCad %d; only here %s; only KiCad %s" % (
         layout.name, len(a), len(b), lone[0][:4], lone[1][:4]))

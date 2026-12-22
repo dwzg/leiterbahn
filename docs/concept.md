@@ -1,7 +1,8 @@
 # Concept: Leiterbahn without KiCad
 
 2026-12-22. [Decided](#decided). [Step 1](#step-1-the-checker-and-the-export-against-kicad) is done, and so are
-[the pours](#step-2-so-far-the-pours-against-kicad) of step 2. The rest is not built yet.
+two parts of step 2: [the pours](#step-2-so-far-the-pours-against-kicad) and
+[the footprints](#step-2-so-far-the-footprints-against-kicad). The rest is not built yet.
 
 ## The verdict
 
@@ -119,12 +120,12 @@ design.py ──> design.json ──> place ──> route ──> pour ──> l
 | Piece | State |
 |---|---|
 | Router, placer core | There: about 4,900 lines of Rust that know nothing of KiCad; they take JSON |
-| Reading KiCad files | Boards (`kicad/read.py`) and symbols; footprint files are missing |
+| Reading KiCad files | There: boards and footprints (`kicad/read.py`), symbols |
 | Intent from pin names, plane geometry, schematic drawing | There, without `pcbnew` |
 | Placer front end, finishing passes, layout checks | There, but tied to `pcbnew`: `board`, `finish`, `place`, `negotiate`, `geometry`, about 4,300 lines |
 | Design model, requirements | New |
 | Gerber, drill, mask and paste output | There (`gerber.py`), without silkscreen |
-| Pours with thermal reliefs | New |
+| Pours with thermal reliefs | There (`pour.py`), without hatched ones |
 | Independent checker | Geometry is there (`check.py`), requirements are new |
 | Silkscreen text, 3D for the housing | New, later |
 
@@ -225,6 +226,38 @@ spokes and necks yet, so for these KiCad's word is the only one we have.
 
 To repeat it: `scripts/pours_against_kicad.py`.
 
+## Step 2 so far: the footprints against KiCad
+
+A footprint is read from KiCad's library file once, and kept in the project as JSON with the name and checksum of
+its source (`kicad.read.take`). The library can change or vanish after that without changing the board.
+
+The test: KiCad 10.0.9 put all 15,472 footprints of its library on 16 boards, each at a random place, turn and side.
+We read each from its library file, wrote it as JSON, read that back and placed it the same way.
+
+- 15,468 are the same in copper, holes, openings in mask and paste, courtyard, rule areas, and what their pads ask of
+  pours. Of the 4 others, 3 ask for the rings of pads to be taken off inner layers where nothing joins them. We leave
+  them on and say so. The fourth has a courtyard whose ends miss each other by 0.01 mm, and which end counts depends
+  on the turn.
+- The files for the fab, held against KiCad's own of these boards: all four copper layers, mask, paste and all
+  128,847 holes agree, with no difference wider than 0.008 mm. For this, text on copper was moved off it.
+- 67 of the library's files hold something we do not read or do, and say so: 63 are graphics with text on copper, one
+  has a line on the Margin layer, and 3 are those with the rings.
+- The test found mistakes of ours, now corrected. "No copper" got lost in the JSON, and openings for paste
+  came back as copper. Courtyards lost steps of 0.02 mm. Two were in the reader and the export since step 1:
+  corners of paste openings came out slightly too round where the margin is a ratio, and an open line of the board's edge
+  was dropped in silence. It is reported now. None of the 20 boards of step 1 is affected by either.
+
+**Against the datasheet.** `footprint.fits` lays the leads of a package, by its dimensions in the datasheet, on the
+pads of their number. Ten common packages lie on their footprints from KiCad's library
+(their dimensions were typed from memory, not read off datasheets). A narrow SO-8 on the
+wide footprint, mirrored numbers and two swapped pins are found. It has a limit: the leads of a TSSOP-20 also lie on
+the pads of the larger SSOP-20, so it finds nothing there; the 1.25 mm of copper beyond the leads that it
+reports is the only sign. And the dimensions have to be typed in correctly.
+
+Not done: silkscreen is kept but was not compared, and is not in the fab files yet. 3D models are not read.
+
+To repeat it: `scripts/footprints_against_kicad.py`.
+
 ## Risks
 
 1. **Our checker passes a bad board.** This is the serious one: KiCad's DRC has years of users behind
@@ -245,7 +278,7 @@ Each step ends with a test that can stop the project. The riskiest comes first.
    them, write Gerbers, and compare both with KiCad.
    *Go on if* every difference on probe-wink and a set of open boards is explained.
    *Otherwise* stop, and port to KiCad's IPC API.
-2. **One board without KiCad.** Model, library import, pours (done), the existing solvers.
+2. **One board without KiCad.** Model, library import (footprints done), pours (done), the existing solvers.
    *Go on if* probe-wink, rebuilt this way, is ordered, assembled and works.
 3. **Requirements all the way through.** The rules in the skills become requirement kinds and checks.
    *Go on if* the `layout-reviewer` agent finds nothing on a board that a requirement should have

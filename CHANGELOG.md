@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.44.0
+
+Added (the second part of step 2 of `docs/concept.md`; nothing existing uses it yet)
+- `leiterbahn.footprint`: the land pattern of a part as plain data, kept as JSON (`save`, `load`) and
+  put on a layout by `place()`, on either side and at any turn.
+- `leiterbahn.kicad.read.footprint()` reads a `.kicad_mod` without KiCad. `take("Library:Name", folder,
+  libraries)` copies it into the project once and uses that copy from then on; `changed()` says
+  whether the library has another one by now.
+- `footprint.fits()` and `leads()`: do the leads of a package, by the dimensions in its datasheet, land on
+  the pads of their number? Finds the narrow package on the wide footprint, mirrored and swapped
+  numbers. `measure()` gives pitch, span and pad sizes to compare by eye.
+- `scripts/footprints_against_kicad.py`: holds imported footprints against what KiCad makes of them.
+
+Fixed
+- `kicad.read.read()`: a line of the board's edge that closes nothing was dropped in silence. It is in
+  `unread` now.
+
+Changed
+- `kicad.read.read()` builds the parts of a board through the same `Footprint`. What comes out is the same
+  for the 20 boards of step 1.
+- Openings for paste (`gerber`): where a margin given as a ratio comes to the same on both sides of a pad, its
+  corner radius now moves with it as in KiCad, instead of being scaled. On KiCad's
+  library this was up to 0.002 mm² per corner.
+- `scripts/gerbers_against_kicad.py` compares piece by piece, which is faster on large boards.
+
 ## 0.43.0
 
 Added (the first part of step 2 of `docs/concept.md`; nothing existing uses it yet)
