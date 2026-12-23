@@ -30,7 +30,7 @@ jobs:
       - name: Test
         run: pytest -q
       - name: API reference is up to date
-        run: python scripts/gen_api.py && git diff --exit-code skills/pcb-as-code/api.md
+        run: python scripts/gen_api.py && git diff --exit-code skills/pcb-as-code/api.md docs/design.schema.json
 
   router:
     runs-on: ubuntu-latest

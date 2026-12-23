@@ -1,0 +1,33 @@
+{
+ "pins": {
+  "1": [
+   "Pin_1",
+   "passive"
+  ],
+  "2": [
+   "Pin_2",
+   "passive"
+  ],
+  "3": [
+   "Pin_3",
+   "passive"
+  ],
+  "4": [
+   "Pin_4",
+   "passive"
+  ],
+  "5": [
+   "Pin_5",
+   "passive"
+  ],
+  "6": [
+   "Pin_6",
+   "passive"
+  ]
+ },
+ "text": "Generic connector, single row, 01x06, script generated (kicad-library-utils/schlib/autogen/connector/)",
+ "source": {
+  "from": "Connector_Generic:Conn_01x06",
+  "sha256": "3786e4e1f56a1e1efc7c428be0ecc9a49ef418fa8f5849abc0eb4198506f44e6"
+ }
+}

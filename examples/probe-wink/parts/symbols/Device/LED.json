@@ -1,0 +1,17 @@
+{
+ "pins": {
+  "1": [
+   "K",
+   "passive"
+  ],
+  "2": [
+   "A",
+   "passive"
+  ]
+ },
+ "text": "Light emitting diode",
+ "source": {
+  "from": "Device:LED",
+  "sha256": "e4da877e9c56f321ae995cc711f48ded9468a74183ebadbeb9842e5f564b18ee"
+ }
+}

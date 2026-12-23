@@ -1,0 +1,22 @@
+{
+ "format": 1,
+ "name": "LED_SMD:LED_0805_2012Metric",
+ "pads": [
+  {"number": "1", "at": [-0.9375, 0.0], "size": [0.975, 1.4], "radius": 0.24375},
+  {"number": "2", "at": [0.9375, 0.0], "size": [0.975, 1.4], "radius": 0.24375}
+ ],
+ "courtyard": {"front": [[[-1.68, -0.95], [1.68, -0.95], [1.68, 0.95], [-1.68, 0.95], [-1.68, -0.95]]]},
+ "drawings": [
+  {"on": "silk front", "path": [[-1.685, -0.96], [-1.685, 0.96]], "width": 0.12},
+  {"on": "silk front", "path": [[-1.685, 0.96], [1.0, 0.96]], "width": 0.12},
+  {"on": "silk front", "path": [[1.0, -0.96], [-1.685, -0.96]], "width": 0.12},
+  {"on": "fab front", "path": [[-1.0, -0.3], [-1.0, 0.6]], "width": 0.1},
+  {"on": "fab front", "path": [[-1.0, 0.6], [1.0, 0.6]], "width": 0.1},
+  {"on": "fab front", "path": [[-0.7, -0.6], [-1.0, -0.3]], "width": 0.1},
+  {"on": "fab front", "path": [[1.0, -0.6], [-0.7, -0.6]], "width": 0.1},
+  {"on": "fab front", "path": [[1.0, 0.6], [1.0, -0.6]], "width": 0.1}
+ ],
+ "text": "LED SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: https://docs.google.com/spreadsheets/d/1BsfQQcO9C6DZCsRaXUlFlo91Tg2WpOkGARC1WS5S8t0/edit?usp=sharing)",
+ "flags": ["smd"],
+ "source": {"from": "LED_SMD:LED_0805_2012Metric", "sha256": "8806125556e590701b13b47a1725dff28fc47fca41a7905c7d78c8312d08cbbd", "made by": "kicad-footprint-generator"}
+}

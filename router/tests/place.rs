@@ -235,3 +235,49 @@ fn placements_side_by_side_find_more_than_one_alone() {
         }
     }
 }
+
+#[test]
+fn a_limit_is_met_before_the_rest_is_made_short() {
+    let run_with = |limit: Value| {
+        let mut tether = json!({"from": [0, "2"], "to": [2, "1"], "weight": 0.1});
+        if !limit.is_null() {
+            tether["limit"] = limit;
+        }
+        run(json!({
+            "size": [60, 20], "edge": 0.5, "gap": 0.2, "moves": 6000,
+            "parts": [part("U1", 5.0, 10.0, json!({"fixed": true})), part("J1", 50.0, 10.0, json!({"fixed": true})),
+                      part("C1", 45.0, 4.0, json!({}))],
+            "nets": [{"name": "A", "pins": [[1, "1"], [2, "2"]]}, {"name": "B", "pins": [[1, "2"], [2, "1"]]}],
+            "tethers": [tether]
+        }))
+        .1
+    };
+    assert!(at(&run_with(Value::Null), "C1").1 > 40.0, "two nets pull more than a weak tether");
+    let c = at(&run_with(json!(4.0)), "C1").clone();
+    assert!((c.1 - 5.7).hypot(c.2 - 10.0) < 4.8, "{:?}", c);
+}
+
+#[test]
+fn two_ways_on_one_layer_do_not_cross() {
+    // both parts want to be at U1's pads; put the wrong way round their lines would cross
+    let (_, placed) = run(json!({
+        "size": [30, 20], "edge": 0.5, "gap": 0.2, "moves": 6000,
+        "parts": [part("U1", 15.0, 10.0, json!({"fixed": true})), part("C1", 5.0, 4.0, json!({})), part("C2", 25.0, 4.0, json!({}))],
+        "nets": [],
+        "tethers": [{"from": [0, "2"], "to": [1, "1"], "weight": 1.0, "limit": 3.0, "flat": "A"},
+                    {"from": [0, "1"], "to": [2, "1"], "weight": 1.0, "limit": 3.0, "flat": "B"}]
+    }));
+    let end = |name: &str| {
+        let p = at(&placed, name);
+        let (dx, dy) = match (p.3, p.4) {
+            (0, false) | (180, true) => (-0.7, 0.0),
+            (180, false) | (0, true) => (0.7, 0.0),
+            (90, false) | (270, true) => (0.0, 0.7),
+            _ => (0.0, -0.7),
+        };
+        [p.1 + dx, p.2 + dy]
+    };
+    let side = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0.0;
+    let (a, b, c, d) = ([15.7, 10.0], end("C1"), [14.3, 10.0], end("C2"));
+    assert!(!(side(a, b, c) != side(a, b, d) && side(c, d, a) != side(c, d, b)), "{:?}", placed.parts);
+}

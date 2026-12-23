@@ -1,0 +1,22 @@
+{
+ "pins": {
+  "1": [
+   "G",
+   "input"
+  ],
+  "2": [
+   "S",
+   "passive"
+  ],
+  "3": [
+   "D",
+   "passive"
+  ]
+ },
+ "footprint": "Package_TO_SOT_SMD:SOT-23",
+ "text": "0.115A Id, 60V Vds, N-Channel MOSFET, SOT-23",
+ "source": {
+  "from": "Transistor_FET:2N7002",
+  "sha256": "10dc3e79d8583177e34ee142f28f8a70ed4b95676f308fa75d6fe431d1e54eef"
+ }
+}

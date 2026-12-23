@@ -19,3 +19,10 @@ def test_find():
     tree = parse(SRC)
     assert len(find(tree, "footprint")) == 1
     assert find1(tree, "missing", "default") == "default"
+
+
+def test_line_ends_and_backslashes_in_texts_survive():
+    line = r'(gr_text "two\nlines, a \"quote\" and C:\\new")'
+    node = parse(line)
+    assert node[1] == 'two\nlines, a "quote" and C:\\new'
+    assert dump(node) == line

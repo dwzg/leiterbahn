@@ -1,0 +1,37 @@
+{
+ "format": 1,
+ "name": "Relay_SMD:Relay_2P2T_10x6mm_TE_IMxxG",
+ "pads": [
+  {"number": "1", "at": [-3.0, -3.8], "size": [2.0, 0.7], "id": "d56f9e5f-ad02-45d8-bc8e-3ddc9a4edcc8"},
+  {"number": "2", "at": [-3.0, -0.6], "size": [2.0, 0.7], "id": "8d973875-df4e-4451-a7ef-0258993c6f80"},
+  {"number": "3", "at": [-3.0, 1.6], "size": [2.0, 0.7], "id": "0f275f48-36d7-40b6-88b2-c9899e7ffa46"},
+  {"number": "4", "at": [-3.0, 3.8], "size": [2.0, 0.7], "id": "43195080-c30b-43cb-b9cc-2940f571e33d"},
+  {"number": "5", "at": [3.0, 3.8], "size": [2.0, 0.7], "id": "8eb2009f-30b8-4dcb-99cc-2956d4bb1422"},
+  {"number": "6", "at": [3.0, 1.6], "size": [2.0, 0.7], "id": "d5940833-8806-4fb4-93eb-ca6c2cffdab8"},
+  {"number": "7", "at": [3.0, -0.6], "size": [2.0, 0.7], "id": "8912290a-f834-49c5-835a-9e3ceaac6c15"},
+  {"number": "8", "at": [3.0, -3.8], "size": [2.0, 0.7], "id": "05564115-e718-47f4-aa29-b021b54d4e8a"}
+ ],
+ "courtyard": {"front": [[[-4.25, -5.25], [-4.25, 5.25]], [[-4.25, 5.25], [4.25, 5.25]], [[4.25, -5.25], [-4.25, -5.25]], [[4.25, 5.25], [4.25, -5.25]]]},
+ "drawings": [
+  {"on": "silk front", "path": [[-3.2, -5.2], [-3.2, -4.45]], "width": 0.12, "id": "11975974-ec24-4285-b107-8c40f5637a9f"},
+  {"on": "silk front", "path": [[-3.2, 4.45], [-3.2, 5.2]], "width": 0.12, "id": "0d58195d-4447-44bf-b248-e8ead03b620d"},
+  {"on": "silk front", "path": [[-3.2, 5.2], [-2.45, 5.2]], "width": 0.12, "id": "d87216e7-2dfb-4ead-bfa5-2e1dbc15069a"},
+  {"on": "silk front", "path": [[-3.05, -5.2], [-3.2, -5.05]], "width": 0.12, "id": "8289e35c-cfa4-498e-b3b6-27d14cb81528"},
+  {"on": "silk front", "path": [[-2.9, -5.2], [-3.2, -4.9]], "width": 0.12, "id": "03caec87-bf47-490f-a594-42ca6ba99a80"},
+  {"on": "silk front", "path": [[-2.75, -5.2], [-3.2, -4.75]], "width": 0.12, "id": "e5e138c4-a9ab-41d8-b9f1-c41c56af8882"},
+  {"on": "silk front", "path": [[-2.6, -5.2], [-3.2, -4.6]], "width": 0.12, "id": "cb1102e4-7c65-454d-96eb-7087cb2949ea"},
+  {"on": "silk front", "path": [[-2.45, -5.2], [-3.2, -5.2]], "width": 0.12, "id": "cb510413-ac13-4808-b792-4834829a439b"},
+  {"on": "silk front", "path": [[2.45, -5.2], [3.2, -5.2]], "width": 0.12, "id": "a406045f-1443-4091-b19a-d63f11ff171e"},
+  {"on": "silk front", "path": [[2.45, 5.2], [3.2, 5.2]], "width": 0.12, "id": "c5ce8787-5e06-4d4d-8bb0-3c755f6c0716"},
+  {"on": "silk front", "path": [[3.2, -5.2], [3.2, -4.45]], "width": 0.12, "id": "c2c3cb98-c50e-4f15-a040-0949b735f620"},
+  {"on": "silk front", "path": [[3.2, 4.45], [3.2, 5.2]], "width": 0.12, "id": "99717782-bf18-4125-b7bb-bedf5f5fe4fd"},
+  {"on": "fab front", "path": [[-3.0, -4.5], [-2.5, -5.0]], "width": 0.1, "id": "39b42177-a413-49cb-b9db-9fda24c9afdc"},
+  {"on": "fab front", "path": [[-3.0, 5.0], [-3.0, -4.5]], "width": 0.1, "id": "a70c46bb-141f-47cb-9d40-e8ac74ea89f0"},
+  {"on": "fab front", "path": [[-2.5, -5.0], [3.0, -5.0]], "width": 0.1, "id": "c627ffc0-9ad6-4ff6-ad89-48b277096332"},
+  {"on": "fab front", "path": [[3.0, -5.0], [3.0, 5.0]], "width": 0.1, "id": "1b029b5b-5372-4f29-91c8-2f32545df941"},
+  {"on": "fab front", "path": [[3.0, 5.0], [-3.0, 5.0]], "width": 0.1, "id": "8c8fac66-4b59-4e22-a26e-5692c978c051"}
+ ],
+ "text": "Signal Relay, 10x6mm, 2 Form C, Gull Wings, https://www.te.com/commerce/DocumentDelivery/DDEController?Action=showdoc&DocId=Data+Sheet%7F108-98001%7FZ.1%7Fpdf%7FEnglish%7FENG_DS_108-98001_Z.1.pdf",
+ "flags": ["smd"],
+ "source": {"from": "Relay_SMD:Relay_2P2T_10x6mm_TE_IMxxG", "sha256": "89d5716a11239558b434ec632f539c6b97bb23c533db2e4ce0a4620e015ab668", "made by": "pcbnew 10.0"}
+}

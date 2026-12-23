@@ -8,6 +8,8 @@ class Sym(str):
 
 _tok = re.compile(r'\s*(?:(\()|(\))|"((?:[^"\\]|\\.)*)"|([^\s()"]+))', re.S)
 
+_esc, _plain = re.compile(r"\\(.)", re.S), {"n": "\n", "r": "\r", "t": "\t"}
+
 def parse(text):
     stack = [[]]
     pos = 0
@@ -26,7 +28,7 @@ def parse(text):
             node = stack.pop()
             stack[-1].append(node)
         elif q is not None:
-            stack[-1].append(q.replace('\\"', '"').replace("\\\\", "\\"))
+            stack[-1].append(_esc.sub(lambda e: _plain.get(e[1], e[1]), q) if "\\" in q else q)
         else:
             stack[-1].append(Sym(a))
     return stack[0][0] if len(stack[0]) == 1 else stack[0]
@@ -40,6 +42,8 @@ def _atom(x):
         s = ("%.4f" % x).rstrip("0").rstrip(".") if isinstance(x, float) else str(x)
         return "0" if s in ("-0", "") else s
     s = str(x).replace("\\", "\\\\").replace('"', '\\"')
+    for c, e in _plain.items():
+        s = s.replace(e, "\\" + c)
     return '"%s"' % s
 
 def dump(node, indent=0):

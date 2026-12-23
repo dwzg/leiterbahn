@@ -1,0 +1,17 @@
+{
+ "pins": {
+  "1": [
+   "",
+   "passive"
+  ],
+  "2": [
+   "",
+   "passive"
+  ]
+ },
+ "text": "Resistor",
+ "source": {
+  "from": "Device:R",
+  "sha256": "6495a3ebd5a1d9afcc3bcccbdca6f30f7b2780ee2a70164366ffa95a8b23f322"
+ }
+}

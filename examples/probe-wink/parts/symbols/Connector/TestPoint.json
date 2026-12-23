@@ -1,0 +1,13 @@
+{
+ "pins": {
+  "1": [
+   "1",
+   "passive"
+  ]
+ },
+ "text": "test point",
+ "source": {
+  "from": "Connector:TestPoint",
+  "sha256": "035e33f89794c225b9dd66fd2421b577ee8d98b0d1c24de56caaa6f2a5075d41"
+ }
+}

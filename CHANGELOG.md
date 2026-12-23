@@ -1,5 +1,129 @@
 # Changelog
 
+## 0.47.0
+
+Added (the fifth part of step 2 of `docs/concept.md`)
+- `examples/probe-wink`: a real board as a design, with the layout the build made of it. Ready to be ordered, not made yet.
+- Requirements `path` (the way in the copper between two pads, with a limit in mm and in vias) and `clear` (an area that
+  holds no copper but that of some nets). `leiterbahn.trace` measures the first; the placer and the router work towards both.
+- `Fill.stitch`: vias that join a net's pours from layer to layer, set after everything else and anew in each build.
+- `leiterbahn.silk`: the footprints' print, references where there is room, and the texts a design asks for
+  (`Design.text()`). Print on openings of the solder mask or beyond the edge, and texts without room, are findings.
+- `leiterbahn.assembly`: parts list and placement file with JLCPCB's columns, and a drawing of each side. `Component.by_hand`
+  and `Model.assembly` steer them. The build also packs the Gerber files into one ZIP.
+- Router: `place` takes a `limit` for a tether, and `flat` for those that must not cross.
+
+Changed
+- `build` makes and routes placements four at a time, twelve at most (`--tries`; `--seeds` is gone). It says of each what is
+  wrong with it. `build.write()` takes the model first; `place.place()` takes the seeds as a list.
+- A part that stays is in the way only where it is: others may go behind it or into corners its courtyard leaves.
+
+Fixed
+- Parts of one library footprint shared the ids of their pads. The router could take pads for joined that were not, and the
+  checker could miss a short between two such pads. 0.46.0 has this mistake.
+
+## 0.46.0
+
+Added (the fourth part of step 2 of `docs/concept.md`)
+- `python -m leiterbahn build design.py` (or `design.json`): from a design to a placed, routed and checked board with
+  its Gerber and drill files, without KiCad. Files for the fab are only written when nothing is wrong. The exit code says
+  whether the board passed, failed, or was not checked in full. `python -m leiterbahn check` judges a layout that is there.
+- `leiterbahn.place` and `leiterbahn.route`: a design as problems for `leiterbahn-route`, and its answers as places, tracks
+  and vias. The requirements `near`, `edge`, `side`, `length`, `width` and `gap` steer them.
+- `leiterbahn.result`: places, tracks and vias as `layout.json`. The next build begins from it, so a small change
+  moves only what it has to.
+- `layout.Rules.apart`: a least gap between two particular nets, which pours and the checker keep. `Layout.track()` and
+  `.via()` lay copper; `layout.cover()` covers a shape with rectangles.
+- `scripts/build_against_kicad.py`: rebuilds such a board in KiCad, for KiCad's DRC to judge.
+- Router: a shape may be marked as a `pad`, so that no via goes into round or oval pads either.
+
+Changed
+- Finding and running `leiterbahn-route` moved from `kicad.negotiate` to `leiterbahn.solver`, which needs no KiCad.
+  `negotiate.solve` and `negotiate.binary` are still there.
+
+## 0.45.0
+
+Added (the third part of step 2 of `docs/concept.md`; nothing existing uses it yet)
+- `leiterbahn.design`: a board as it is meant to be. `Design` declares parts, nets, pours, rules and
+  requirements in Python, in any order and without coordinates; `Model` is the same as one JSON file, with a
+  schema in `docs/design.schema.json`. `problems()` names all that is wrong at once: a pad in two nets, a pin
+  that was forgotten, a requirement without a reason. `assemble()` puts the parts together as a `Layout`.
+- `leiterbahn.verdict`: requirements (`near`, `length`, `width`, `gap`, `side`, `edge`, `other`) held against
+  finished geometry. Each is met, failed or not checked. `judge()` adds the ordinary rules and whether the board has
+  the parts, nets and rules of its design. What was not checked never counts as passed.
+- `kicad.read.symbol()` and `take_symbol()`: the pins of a KiCad symbol without KiCad, copied into the
+  project once. A symbol that gives one pin two meanings is refused; 14 in KiCad's library do.
+- `kicad.read.adopt()` takes a finished KiCad board into a design.
+- `scripts/symbols_against_kicad.py`, `scripts/design_against_kicad.py`.
+
+Changed
+- `footprint.closed()`: which of two loose ends gives way (they may be 0.02 mm apart) no longer depends on the order
+  of the lines. One of the 20 boards of step 1 has such an edge; its area changes by 0.006 mm².
+
+## 0.44.0
+
+Added (the second part of step 2 of `docs/concept.md`; nothing existing uses it yet)
+- `leiterbahn.footprint`: the land pattern of a part as plain data, kept as JSON (`save`, `load`) and
+  put on a layout by `place()`, on either side and at any turn.
+- `leiterbahn.kicad.read.footprint()` reads a `.kicad_mod` without KiCad. `take("Library:Name", folder,
+  libraries)` copies it into the project once and uses that copy from then on; `changed()` says
+  whether the library has another one by now.
+- `footprint.fits()` and `leads()`: do the leads of a package, by the dimensions in its datasheet, land on
+  the pads of their number? Finds the narrow package on the wide footprint, mirrored and swapped
+  numbers. `measure()` gives pitch, span and pad sizes to compare by eye.
+- `scripts/footprints_against_kicad.py`: holds imported footprints against what KiCad makes of them.
+
+Fixed
+- `kicad.read.read()`: a line of the board's edge that closes nothing was dropped in silence. It is in
+  `unread` now.
+
+Changed
+- `kicad.read.read()` builds the parts of a board through the same `Footprint`. What comes out is the same
+  for the 20 boards of step 1.
+- Openings for paste (`gerber`): where a margin given as a ratio comes to the same on both sides of a pad, its
+  corner radius now moves with it as in KiCad, instead of being scaled. On KiCad's
+  library this was up to 0.002 mm² per corner.
+- `scripts/gerbers_against_kicad.py` compares piece by piece, which is faster on large boards.
+
+## 0.43.0
+
+Added (the first part of step 2 of `docs/concept.md`; nothing existing uses it yet)
+- `leiterbahn.pour.fill()`: fills copper pours without KiCad. Clearances, board edge, holes and rule
+  areas; pads on spokes, solid or not at all; least width; ranks; rounded or cut corners; pieces that
+  reach no pad. `filled()` gives the whole layout with its pours filled anew. Hatched pours are not
+  supported.
+- `Layout.pours` and `Copper.join`: what is asked of a pour and of a pad in it. `kicad.read` reads both.
+- `scripts/pours_against_kicad.py`: compares the pours with KiCad's, and writes them into a copy of
+  the board for KiCad to judge.
+
+Fixed
+- `check` and `kicad.read` passed over the clearance an unplated hole asks for itself
+  (`Hole.clearance`), so copper too near to such a hole was not found.
+- `kicad.read` took the rings of vias with "remove unused layers" off layers where KiCad keeps
+  them, because the via touches another via or pad of its net. Gerbers written from such a board
+  were missing those rings.
+- `check` measures gaps between tracks and vias from their middle lines. Two round ends used to be
+  up to 0.001 mm farther apart in it than on the board, so a gap could be 0.0016 mm too small
+  before it was found; now it is 0.0006.
+
+## 0.42.0
+
+Added (step 1 of `docs/concept.md`; nothing existing uses it yet)
+- `leiterbahn.kicad.read.read()`: a finished `.kicad_pcb` with its `.kicad_pro` as plain geometry
+  (`leiterbahn.layout`), without KiCad. What it cannot read is listed in `Layout.unread`: text on
+  copper, custom rules, shapes that differ per layer.
+- `leiterbahn.check.check()`: connections, clearances, edges, holes, widths, courtyards and rule
+  areas of such a layout, by code that shares nothing with the placer and router. The report also
+  says what was not looked at.
+- `leiterbahn.gerber.write()`: Gerber X2 and Excellon files of it. No silkscreen yet.
+- `scripts/against_kicad.py`, `gerbers_against_kicad.py` and `break_board.py`, which hold both
+  against KiCad. The results are in `docs/concept.md`.
+- These need shapely: `pip install leiterbahn[layout]`. The rest of the library does not.
+
+Fixed
+- `sexp`: a text with a line break came out of `parse()` and `dump()` with the break as the two
+  characters `\n`.
+
 ## 0.41.0
 
 Changed

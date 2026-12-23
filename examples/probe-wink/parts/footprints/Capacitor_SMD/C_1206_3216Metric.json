@@ -1,0 +1,17 @@
+{
+ "format": 1,
+ "name": "Capacitor_SMD:C_1206_3216Metric",
+ "pads": [
+  {"number": "1", "at": [-1.475, 0.0], "size": [1.15, 1.8], "radius": 0.24999965},
+  {"number": "2", "at": [1.475, 0.0], "size": [1.15, 1.8], "radius": 0.24999965}
+ ],
+ "courtyard": {"front": [[[-2.3, -1.15], [2.3, -1.15], [2.3, 1.15], [-2.3, 1.15], [-2.3, -1.15]]]},
+ "drawings": [
+  {"on": "silk front", "path": [[-0.711252, -0.91], [0.711252, -0.91]], "width": 0.12},
+  {"on": "silk front", "path": [[-0.711252, 0.91], [0.711252, 0.91]], "width": 0.12},
+  {"on": "fab front", "path": [[-1.6, -0.8], [1.6, -0.8], [1.6, 0.8], [-1.6, 0.8], [-1.6, -0.8]], "width": 0.1}
+ ],
+ "text": "Capacitor SMD 1206 (3216 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)",
+ "flags": ["smd"],
+ "source": {"from": "Capacitor_SMD:C_1206_3216Metric", "sha256": "b2e4a08e3aaf40bc587090190c0e3969e962d7ae962c172cce0581ae8327651c", "made by": "kicad-footprint-generator"}
+}
