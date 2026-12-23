@@ -46,6 +46,8 @@ struct Item {
     layers: Vec<usize>,
     hole: f64,
     clearance: f64,
+    /// A pad with round ends: no via of its net goes into it (nor into a rectangle).
+    pad: bool,
 }
 
 /// The copper a net has been given by the router.
@@ -253,6 +255,7 @@ impl Grids {
             layers: vec![],
             hole: 0.0,
             clearance: 0.0,
+            pad: false,
         };
         for k in 0..self.kinds.len() {
             let (half, clearance) = self.kinds[k];
@@ -513,6 +516,7 @@ fn item_of(shape: &Shape, x0: f64, y0: f64, step: f64, clearance: f64) -> Item {
         layers: shape.layers.clone(),
         hole: shape.hole / step,
         clearance,
+        pad: shape.pad,
     }
 }
 
@@ -638,6 +642,7 @@ fn copper(grids: &Grids, job: &Job, half: f64, bends: &[[u32; 3]], items: &mut V
                 layers: vec![p[0] as usize],
                 hole: 0.0,
                 clearance: job.clearance,
+                pad: false,
             });
         } else {
             items.push(Item {
@@ -648,6 +653,7 @@ fn copper(grids: &Grids, job: &Job, half: f64, bends: &[[u32; 3]], items: &mut V
                 layers: (0..grids.nl).collect(),
                 hole: grids.via_hole / 2.0 / grids.step,
                 clearance: job.clearance,
+                pad: false,
             });
             let flat = (p[2] as usize * grids.nx + p[1] as usize) as u32;
             if !vias.contains(&flat) {
@@ -933,10 +939,11 @@ impl Router<'_> {
                         layers: vec![],
                         hole: 0.0,
                         clearance: 0.0,
+                        pad: false,
                     };
                     raster(grid, false, nx, ny, 0, &centre, item.hole + (hole_clear + via_r) / step, delta);
-                } else if item.rect {
-                    raster(grid, false, nx, ny, 0, &item, via_r * 0.5 / step, delta);
+                } else if item.rect || item.pad {
+                    raster(grid, false, nx, ny, 0, &item, item.r + via_r * 0.5 / step, delta);
                 }
             }
         }
@@ -1408,6 +1415,7 @@ impl Router<'_> {
                         layers: vec![],
                         hole: 0.0,
                         clearance: 0.0,
+                        pad: false,
                     };
                     raster(&mut self.grids.via[job.via_kind], false, self.grids.nx, self.grids.ny, 0, &hole, apart, 1);
                     near.push(hole);
@@ -1808,6 +1816,7 @@ impl Router<'_> {
                         layers: vec![],
                         hole: 0.0,
                         clearance: 0.0,
+                        pad: false,
                     };
                     raster(&mut self.grids.via[job.via_kind], false, self.grids.nx, self.grids.ny, 0, &hole, apart, 1);
                     near.push(hole);
@@ -1927,6 +1936,7 @@ pub fn route(problem: &Problem, say: &mut dyn FnMut(String)) -> Solution {
                 layers: vec![],
                 hole: 0.0,
                 clearance: 0.0,
+                pad: false,
             };
             if via {
                 if !keepout.layers.is_empty() {

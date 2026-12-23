@@ -157,6 +157,9 @@ pub struct Shape {
     /// What its net is to others (fixed copper only; a routed net's is the net's).
     #[serde(default)]
     pub role: Role,
+    /// A `seg` that is a round or oval pad, not a track or via: no via of its net goes into it.
+    #[serde(default)]
+    pub pad: bool,
     /// In `Problem::rooms`: the distance tracks keep from it, mm.
     #[serde(default)]
     pub room: f64,

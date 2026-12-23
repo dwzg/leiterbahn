@@ -29,6 +29,7 @@ housing side, which is now [gehaeuse](https://github.com/dwzg/gehaeuse).
 | `leiterbahn.kicad.fab` | JLCPCB Gerbers for every copper layer, BOM and CPL with per-footprint rotation corrections |
 | `leiterbahn.kicad.planar` | Plane geometry without pcbnew: the gap between two groups of copper shapes, outline contours with notches |
 | `leiterbahn.kicad.geometry` | Board data (outline, parts, pads, keepouts) as JSON for an enclosure generator ([gehaeuse](https://github.com/dwzg/gehaeuse)) |
+| `python -m leiterbahn build design.py` | New, and without KiCad: a design with requirements but no coordinates (`leiterbahn.design`) becomes a placed, routed and checked board with Gerber and drill files. See [docs/concept.md](docs/concept.md#step-2-so-far-from-design-to-board) for what it can and cannot do yet |
 | skill `pcb-as-code` | The workflow and order of passes, with an API reference and a board script skeleton |
 | skill `pcb-review` | Turn someone's circles on a render into causes, fixes and new renders |
 | skill `jlcpcb-order` | Fab export, rotation corrections, placement-preview check, order options |

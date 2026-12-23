@@ -148,7 +148,7 @@ def clearances(layout):
     for n, layer in enumerate(layout.layers):
         cu = [c for c in copper if c.layer == n]
         shapes = [c.shape for c in cu]
-        widest = max([r.clearance, r.default, *r.nets.values(), *(c.clearance or 0.0 for c in cu)])
+        widest = max([r.clearance, r.default, *r.nets.values(), *r.apart.values(), *(c.clearance or 0.0 for c in cu)])
         for i, j, gap in _near(shapes, None, widest):
             a, b = cu[i], cu[j]
             if (a.net and a.net == b.net) or a.id in b.joined or b.id in a.joined or (a.id and a.id == b.id):
@@ -160,7 +160,7 @@ def clearances(layout):
             if not own:
                 limit = min(limit, r.pairs.get(frozenset((a.net, b.net)), limit))
                 limit = max(limit, *(c.clearance or 0.0 for c in (a, b) if c.kind == "pour"), 0.0)
-            limit = max(limit, r.clearance)
+            limit = max(limit, r.clearance, r.apart.get(frozenset((a.net, b.net)), 0.0))
             gap = _exact(a, b, gap) if gap < limit + 4 * FINE else gap
             if gap <= 0 or gap < limit - SLACK:
                 if _at_its_pad(a, b, pads) or _at_its_pad(b, a, pads):

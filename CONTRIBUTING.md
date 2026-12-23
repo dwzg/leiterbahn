@@ -5,15 +5,17 @@
 ```
 src/leiterbahn/      the library (kicad/: needs pcbnew, but for sexp, read, netlist and schematic drawing)
                      design: a board as it is meant to be; verdict: is it so? plain: dataclasses as JSON
+                     build: from a design to a checked board, by place, route and solver (runs router/); result: layout.json
                      layout, footprint, pour, check, gerber: a board as geometry, without KiCad (all need shapely)
 docs/                concept.md; design.schema.json: the JSON schema of a design
 tests/               pytest; tests needing pcbnew skip themselves
 skills/<skill>/      SKILL.md plus reference files, loaded on demand
 agents/<agent>.md    subagents
 .claude-plugin/      plugin manifest and its one-entry marketplace
-scripts/             *_against_kicad, break_board: hold check, gerber, pour, footprint, symbols and design against KiCad
+scripts/             *_against_kicad, break_board: hold check, gerber, pour, footprint, symbols, design and
+                     whole boards against KiCad
 scripts/gen_api.py   regenerates skills/pcb-as-code/api.md and docs/design.schema.json from the source
-router/              leiterbahn-route, the router (Rust); kicad/negotiate.py builds and runs it
+router/              leiterbahn-route, the router (Rust); solver.py builds and runs it
 ```
 
 The repository root is the plugin, so an installed plugin carries the library with it.

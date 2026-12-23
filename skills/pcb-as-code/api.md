@@ -189,12 +189,10 @@ Export what an enclosure needs to know about a KiCad board, as JSON.
 
 Route many nets at once with the `leiterbahn-route` program (router/, Rust): negotiated congestion.
 
-- `binary()`: Path of the leiterbahn-route program; built with cargo when it is missing or older than its source.
 - `route_file(src, out, step=0.1, passes=3, options=(), say=None)`: Route the board file `src` into `out` with `leiterbahn-route board`, its pours counted as connections.
 - `shape_of(it, index)`: An item of finish.copper_items() as leiterbahn-route's shape. index: {layer id: routing layer number}.
 - `touches(it, box)`: 
 - `problem(items, piece, rules, only=None, skip=(), box=None, step=0.1, via_cost=3.0, max_iter=200, weights=None)`: (problem for leiterbahn-route, {net: [[item key]]} of the nets in it).
-- `solve(prob, tmp_dir, say=None, race=1)`: Run leiterbahn-route on a problem; returns its answer (see router/src/problem.rs).
 - `shut_in(board, tmp_dir, step=0.1, skip=(), say=None)`: The nets that have no way even alone on the board: [(net, [(x, y)])].
 - `glance(board, tmp_dir, rounds=8, say=None, **kw)`: Look at how the board will route without routing it: `rounds` rounds of negotiate() and what is still in conflict then. Takes a fifth to a fiftieth of the time and draws nothing.
 - `negotiate(board, tmp_dir, only=None, skip=(), box=None, step=0.1, via_cost=3.0, max_iter=200, locked=False, say=None, weights=None, edge_clear=0.3, quiet=(), noisy=(), apart=0.5, shy=3.0, straight=True, room=0.8, pours=None, race=1)`: Route every net of the board that is in more than one piece, all at once.
@@ -276,6 +274,55 @@ What must be true of a board, and whether it is.
 - `differences(layout, nets, parts, rules=None)`: Where a layout has not the parts and nets of a design, or milder rules, as Findings of kind "design". nets: {net: ["U1.3", ...]}, parts: their references, rules: layout.Rules as the design has them.
 - `judge(layout, requirements=(), nets=None, parts=None, rules=None)`: The one verdict on a finished board. Without `nets` and `parts` it is not held against a design.
 
+## `leiterbahn.build`
+
+From a design to a checked board and its files for the fab: place, route, pour, judge.
+
+- class `Built`: 
+- `build(model, folder, before=None, tmp_dir=None, tries=4, seeds=4, say=None)`: The design as a board: a Built. folder: the project's footprints. before: the Result of an earlier build; what it has stays where the design still allows it. tries: placements that are routed at most, of `seeds` made.
+- `write(built, out)`: layout.json, verdict.json and, for a board with nothing wrong, the files for the fab in fab/. Of a board with something wrong no such files stay there from an earlier build either.
+
+## `leiterbahn.result`
+
+What the solvers made of a design: where each part is, and the tracks and vias between them.
+
+- class `Track`: A track along the points of `path`.
+- class `Via`: A via through all layers, covered by the solder mask.
+- class `Result`: Places, tracks and vias.
+- `dumps(result)`: The result as JSON text, one line for each part, track and via, in an order that does not depend on how they were found: a small change shows as a small difference.
+- `loads(text)`: The result in a JSON text.
+- `save(result, path)`: 
+- `load(path)`: 
+- `draw(model, folder, result, pours=True)`: The board as a Layout: the design's parts at their places, joined, and its pours filled round that.
+
+## `leiterbahn.place`
+
+Where the parts of a design go: the design as a problem for `leiterbahn-route place`, and its answer as places.
+
+- class `Placed`: 
+- `problem(model, folder, held=None, seed=1, moves=20000, pulls=None, back=False)`: (the problem, its origin on the board). held: {reference: Spot} of parts that stay where they are though the design does not fix them. pulls: {index of a requirement: weight}. back: parts that may go to the back do.
+- `rank(placed)`: Lower is better.
+- `place(model, folder, tmp_dir, held=None, seeds=4, moves=20000)`: Several placements, each from another seed, the best first. Parts whose side is left open are put on the front as long as they have room there: a second side to solder costs more than a short track saves.
+
+## `leiterbahn.route`
+
+The tracks of a board: a layout as a problem for `leiterbahn-route`, and its answer as tracks and vias.
+
+- `outlines(shape, high=0.1)`: A piece of copper as the router knows it: boxes, turned or not, and lines with round ends, that cover it.
+- `planes(layout, few=False)`: The inner layers that pours fill for the most part. few: of these only the fullest one of each net.
+- `apart(layout)`: {net: number of pieces its pads are in}, for the nets in more than one, pours counted as filled.
+- `problem(layout, model, narrow=False, step=None, few=False, rounds=ROUNDS)`: (problem for leiterbahn-route, the copper layers it lays tracks on) for a layout with its pours filled. narrow: a connection without a way at its width may be as narrow as the manufacturer allows, not only as narrow as the usual track. few: tracks may also run through inner layers that are poured, but for one of each net.
+- `tracks(prob, answer, routing, layers, model)`: The answer as ([Track], [Via]).
+- `route(model, folder, result, tmp_dir, passes=4, say=None, race=1)`: Lay what is missing in a Result, in place: tracks and vias are added to those it has. Returns the layout with its pours filled round them and {net: pieces} of what stayed apart.
+
+## `leiterbahn.solver`
+
+The program `leiterbahn-route` (router/, Rust): found or built, and run on a problem file.
+
+- `binary()`: Path of the leiterbahn-route program; built with cargo when it is missing or older than its source.
+- `place(prob, tmp_dir, name='place')`: Run `leiterbahn-route place` on a problem (router/src/place.rs); returns its answer.
+- `solve(prob, tmp_dir, say=None, race=1)`: Run leiterbahn-route on a problem; returns its answer (see router/src/problem.rs).
+
 ## `leiterbahn.layout`
 
 A finished board as plain geometry: what the checker sees and the fab files are written from.
@@ -284,6 +331,7 @@ A finished board as plain geometry: what the checker sees and the fab files are 
 - `disc(x, y, r)`: A filled circle.
 - `stroke(points, width)`: A line of round ends along points.
 - `arc(a, m, b)`: Points along the arc from a over m to b.
+- `cover(shape, high=0.25)`: Rectangles (x0, y0, x1, y1) that together cover a shape: itself if it is one, else bands of that height.
 - class `Join`: How a pad wants to be tied to the pour it stands in; None leaves it to the pour.
 - class `Copper`: One piece of copper on one layer. net "" is copper of no net.
 - class `Hole`: 
@@ -293,6 +341,8 @@ A finished board as plain geometry: what the checker sees and the fab files are 
 - class `Rules`: Least values in mm; 0 asks for nothing.
   - `.of(net)`: 
 - class `Layout`: 
+  - `.track(net, layer, path, width, id='')`: Lay a track along the points.
+  - `.via(net, at, size, drill, id='')`: Set a via through all layers. The mask covers it.
 
 ## `leiterbahn.footprint`
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.46.0
+
+Added (the fourth part of step 2 of `docs/concept.md`)
+- `python -m leiterbahn build design.py` (or `design.json`): from a design to a placed, routed and checked board with
+  its Gerber and drill files, without KiCad. Files for the fab are only written when nothing is wrong. The exit code says
+  whether the board passed, failed, or was not checked in full. `python -m leiterbahn check` judges a layout that is there.
+- `leiterbahn.place` and `leiterbahn.route`: a design as problems for `leiterbahn-route`, and its answers as places, tracks
+  and vias. The requirements `near`, `edge`, `side`, `length`, `width` and `gap` steer them.
+- `leiterbahn.result`: places, tracks and vias as `layout.json`. The next build begins from it, so a small change
+  moves only what it has to.
+- `layout.Rules.apart`: a least gap between two particular nets, which pours and the checker keep. `Layout.track()` and
+  `.via()` lay copper; `layout.cover()` covers a shape with rectangles.
+- `scripts/build_against_kicad.py`: rebuilds such a board in KiCad, for KiCad's DRC to judge.
+- Router: a shape may be marked as a `pad`, so that no via goes into round or oval pads either.
+
+Changed
+- Finding and running `leiterbahn-route` moved from `kicad.negotiate` to `leiterbahn.solver`, which needs no KiCad.
+  `negotiate.solve` and `negotiate.binary` are still there.
+
 ## 0.45.0
 
 Added (the third part of step 2 of `docs/concept.md`; nothing existing uses it yet)

@@ -768,6 +768,7 @@ impl Copper {
                 hole: self.hole,
                 clearance: 0.0,
                 role: Role::None,
+                pad: false,
                 room: 0.0,
             },
             None => Shape {
@@ -779,6 +780,7 @@ impl Copper {
                 hole: self.hole,
                 clearance: 0.0,
                 role: Role::None,
+                pad: false,
                 room: 0.0,
             },
         }
@@ -1083,6 +1085,7 @@ pub fn problem(board: &Board, rules: &Rules, options: &Options) -> Result<Proble
                         hole: 0.0,
                         clearance: 0.0,
                         role: Role::None,
+                        pad: false,
                         room: options.room,
                     });
                 }

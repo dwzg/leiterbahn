@@ -6,6 +6,7 @@ that lie at most `FINE` inside the true curve. Nothing here knows which tool mad
 import math
 from dataclasses import dataclass, field
 
+import shapely
 from shapely.geometry import LineString, Point
 
 FINE = 0.0005
@@ -45,6 +46,31 @@ def arc(a, m, b):
         to -= math.tau
     n = max(2, math.ceil(abs(to) / (math.pi / 2 / steps(r))))
     return [a, *((cx + r * math.cos(t0 + to * k / n), cy + r * math.sin(t0 + to * k / n)) for k in range(1, n)), b]
+
+
+def cover(shape, high=0.25):
+    """Rectangles (x0, y0, x1, y1) that together cover a shape: itself if it is one, else bands of that height."""
+    out = []
+    for p in getattr(shape, "geoms", [shape]):
+        if p.is_empty or not p.area:
+            continue
+        x0, y0, x1, y1 = p.bounds
+        if p.area > 0.9999 * (x1 - x0) * (y1 - y0):
+            out.append((x0, y0, x1, y1))
+            continue
+        ys = sorted({y for r in (p.exterior, *p.interiors) for _, y in r.coords})
+        rows = [y0]                                    # bands end at corners where these are not too close together
+        for y in ys[1:]:
+            while y - rows[-1] > high * 1.5:
+                rows.append(rows[-1] + high)
+            if y - rows[-1] > high / 2 or y == y1:
+                rows.append(y)
+        for a, b in zip(rows, rows[1:], strict=False):
+            band = p.intersection(shapely.box(x0, a, x1, b))
+            for q in getattr(band, "geoms", [band]):
+                if q.area > 0:
+                    out.append((q.bounds[0], a, q.bounds[2], b))
+    return out
 
 
 @dataclass
@@ -144,6 +170,7 @@ class Rules:
     default: float = 0.0                   # clearance of nets that are not in `nets`
     nets: dict = field(default_factory=dict)       # net -> clearance
     pairs: dict = field(default_factory=dict)      # frozenset of two nets that run as a pair -> their gap
+    apart: dict = field(default_factory=dict)      # frozenset of two nets -> what they keep at least, whatever else
 
     def of(self, net):
         return self.nets.get(net, self.default)
@@ -163,3 +190,15 @@ class Layout:
     mask: list = field(default_factory=lambda: [[], []])   # openings, front and back
     paste: list = field(default_factory=lambda: [[], []])
     unread: list = field(default_factory=list)     # (what, x, y): in the source but not in here
+
+    def track(self, net, layer, path, width, id=""):
+        """Lay a track along the points."""
+        path = tuple((float(x), float(y)) for x, y in path)
+        self.copper.append(Copper("track", net, layer, stroke(path, width), "track", id, width=width, path=path))
+
+    def via(self, net, at, size, drill, id=""):
+        """Set a via through all layers. The mask covers it."""
+        layers, (x, y) = tuple(range(len(self.layers))), at
+        self.copper += [Copper("via", net, n, disc(x, y, size / 2), "via", id, ring=(size - drill) / 2, width=size,
+                               path=((x, y),)) for n in layers]
+        self.holes.append(Hole(net, disc(x, y, drill / 2), drill, True, "via", id, layers, "via"))

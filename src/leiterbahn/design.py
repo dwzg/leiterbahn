@@ -188,9 +188,14 @@ class Model:
 
     def rules(self):
         """As the checker takes them."""
+        apart = {}
+        for r in self.requirements:
+            if r.kind == "gap" and r.limit:
+                for pair in (frozenset((a, b)) for a in r.of for b in r.to if a != b):
+                    apart[pair] = max(apart.get(pair, 0.0), r.limit)
         return Rules(**vars(self.limits), default=self.usual.clearance,
                      nets={n: v.clearance for n, v in self.nets.items() if v.clearance is not None},
-                     pairs={frozenset(p.nets): p.gap for p in self.pairs})
+                     pairs={frozenset(p.nets): p.gap for p in self.pairs}, apart=apart)
 
 
 def clean(name):

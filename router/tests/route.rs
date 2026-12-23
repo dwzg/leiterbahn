@@ -773,3 +773,22 @@ fn nets_that_cross_part_within_a_few_rounds() {
     let (longer, shorter) = (s.nets[0].cost.max(s.nets[1].cost), s.nets[0].cost.min(s.nets[1].cost));
     assert!(longer > 17.0 && longer < 20.0 && shorter < 12.5, "{} and {}", longer, shorter);
 }
+
+/// A round pad is no place for a via either. On its back is the net's other pad, so the way has to change sides
+/// somewhere: beside the round pad, not in it. (A track's end, which has the same shape, may have a via.)
+#[test]
+fn no_via_in_a_round_pad() {
+    let round = |x: f64, layer: usize, pad: bool| json!({"seg": [x, 5.0, x, 5.0], "r": 0.7, "layers": [layer], "pad": pad});
+    let nearest = |pad: bool| {
+        let s = solve(json!({
+            "box": [0, 0, 10, 10], "step": 0.1, "layers": 2, "via": {"d": 0.6, "hole": 0.3, "cost": 3.0},
+            "nets": [{"name": "A", "width": 0.2, "clearance": 0.2, "pieces": [[round(5.0, 0, pad)], [round(5.0, 1, pad)]]}]
+        }));
+        assert!(s.nets[0].open.is_empty());
+        let cells = &s.nets[0].paths[0].cells;
+        let via = cells.windows(2).find(|w| w[0][0] != w[1][0]).unwrap()[0];
+        ((via[1] as f64 - 50.0).powi(2) + (via[2] as f64 - 50.0).powi(2)).sqrt() * 0.1
+    };
+    assert!(nearest(true) > 0.8, "{}", nearest(true));
+    assert!(nearest(false) < 0.8, "{}", nearest(false));
+}

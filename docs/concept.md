@@ -1,9 +1,9 @@
 # Concept: Leiterbahn without KiCad
 
 2026-12-22. [Decided](#decided). [Step 1](#step-1-the-checker-and-the-export-against-kicad) is done, and so are
-three parts of step 2: [the pours](#step-2-so-far-the-pours-against-kicad),
-[the footprints](#step-2-so-far-the-footprints-against-kicad) and
-[the design](#step-2-so-far-the-design). The rest is not built yet.
+four parts of step 2: [the pours](#step-2-so-far-the-pours-against-kicad),
+[the footprints](#step-2-so-far-the-footprints-against-kicad), [the design](#step-2-so-far-the-design) and
+[the way from a design to a board](#step-2-so-far-from-design-to-board). No board made this way has been ordered yet.
 
 ## The verdict
 
@@ -124,7 +124,8 @@ design.py ──> design.json ──> place ──> route ──> pour ──> l
 | Reading KiCad files | There: boards, footprints and symbols (`kicad/read.py`) |
 | Intent from pin names, plane geometry, schematic drawing | There, without `pcbnew` |
 | Placer front end, finishing passes, layout checks | There, but tied to `pcbnew`: `board`, `finish`, `place`, `negotiate`, `geometry`, about 4,300 lines |
-| Design model, requirements | There (`design.py`, `verdict.py`). The solvers do not take it yet |
+| Design model, requirements | There (`design.py`, `verdict.py`) |
+| From design to checked board | There (`build.py`, `place.py`, `route.py`): one command, two or more layers, planes. Without coupled pairs, stitching vias, BOM and placement file |
 | Gerber, drill, mask and paste output | There (`gerber.py`), without silkscreen |
 | Pours with thermal reliefs | There (`pour.py`), without hatched ones |
 | Independent checker | There: geometry (`check.py`), requirements and nets (`verdict.py`) |
@@ -299,7 +300,6 @@ pin. KiCad takes one of them without a word, we refuse the symbol.
 
 **What this does not show**
 
-- The solvers do not take a design yet, so no board has been made from one.
 - The requirements were tested on small boards made for it, not on real ones with known faults.
 - `near` measures from the middle of a pad to the middle of the other, not along the track. `length` does not
   answer where a pour joins the net. Loops, currents and which nets are quiet or noisy cannot be stated yet, except as
@@ -307,6 +307,67 @@ pin. KiCad takes one of them without a word, we refuse the symbol.
 - Whether two outputs drive one net is not checked, though the types of the pins are there.
 
 To repeat it: `scripts/design_against_kicad.py`, `scripts/symbols_against_kicad.py`.
+
+## Step 2 so far: from design to board
+
+```
+python -m leiterbahn build design.py
+```
+
+This places the parts, routes, fills the pours, judges, and writes `layout.json`, `verdict.json` and, only when
+nothing is wrong, the files for the fab. The exit code is 0 for *passed*, 1 for *failed*, 2 for *open* and 3 for a
+design that has problems itself. `python -m leiterbahn check` judges a `layout.json` that is there.
+
+- **Requirements steer.** `near` pulls two pads together, and harder in the next try where that was not enough. `edge`
+  keeps a part in a strip along the edge, `side` on its side. `length` lets a net go first, `width` sets the least it
+  gets, and a `gap` holds for tracks, pours and the checker alike.
+- **The verdict decides.** Up to four placements are routed until one has nothing wrong. If parts do not fit, that is
+  said and nothing is routed.
+- **Planes stay whole where that is enough.** Otherwise tracks may use inner layers too, except one plane for each
+  net, and may be narrower where they find no way. What became narrower is listed.
+- **A small change stays small.** `layout.json` is the starting point of the next build. On probe-wink, moving one part
+  left 103 of 107 tracks as they were, adding a part left all of them, and either took about 3 s.
+
+**Real boards, routed anew.** The parts of finished boards stayed where they were, all tracks and vias were thrown away,
+and the build laid them again. KiCad 10.0.9 then loaded the same tracks, filled its own pours and ran its DRC.
+
+| Boards | Parts | Nets routed | Left open | Tracks and vias, against the original | Time each |
+|---|---|---|---|---|---|
+| 9 with two layers | 15 to 114 | 385 | 0 | track 0.64 to 1.08 times as long | 1 s to 4 min |
+| 3 with four, six and eight layers | 71 to 210 | 278 | 0 | track 0.83 to 0.92 times as long, 0.65 to 0.95 times the vias | 1.3 to 3.5 min |
+| 1 more with four layers | 160 | 209 | 0 | track 0.91 times as long, 2.1 times the vias | 9 min |
+
+- KiCad found nothing unconnected on any of the 13. Our checker found no fault of a track or via, only ones
+  between the parts as the original has them. KiCad also found these:
+  - tracks across text and drawings on copper or in the mask that belong to no part (28 on five boards). A design does
+    not hold these, and `adopt()` lists them as left out. A design made here has none.
+  - pads that hang in a pour by fewer than two spokes (13 on two boards) and one narrow neck in a pour. Our checker does not
+    look at either and says so in every verdict.
+  - pieces of pours that reach no pad (21 on two boards), where the original had vias to hold them. Our checker names 20.
+- Track widths and via sizes were those that the original mostly uses. Limits that a file gives as 0 were set to usual ones.
+- The last board showed a mistake of ours, since corrected: widths were rounded to 0.0001 mm, and 48 tracks came out that
+  much below the limit. Our checker had found all of them.
+- Of the other 7 boards of step 1, two have no outline, one has nothing to route, one is unfinished with parts outside its
+  edge, and two were left out for their size (over 60 MB). **One, a graphics card with four layers, was stopped
+  without a result** after 5 minutes. A board like it is about where the router ends today.
+
+Two boards were also placed by the build, with only connectors, test points and the like held fast (and
+the radio module that hangs over the edge of probe-wink): probe-wink (56
+parts, 12 s) and a valve amplifier (15 parts, 2 s). Both passed here, and KiCad's DRC had nothing but remarks on silkscreen
+and its library. A third, StickHub, cannot be placed this way: on the original 45 pairs of courtyards overlap, and the build
+does not allow that.
+
+**What this does not show**
+
+- None of these boards has been made. That is what probe-wink is for.
+- A good placement needs requirements. The freely placed probe-wink passes, and its converter's input capacitor is far from
+  the converter, because the board it was taken from states no requirement. Nothing guesses them yet.
+- Pairs are routed as two single nets. The build says so for each.
+- No stitching vias. A pour that should be held by them can fall into pieces, and the board fails for it.
+- One via size for the whole board steers the router (the largest one asked for).
+- Not made yet: silkscreen, BOM, placement file for assembly.
+
+To repeat it: `scripts/build_against_kicad.py`.
 
 ## Risks
 
@@ -328,7 +389,7 @@ Each step ends with a test that can stop the project. The riskiest comes first.
    them, write Gerbers, and compare both with KiCad.
    *Go on if* every difference on probe-wink and a set of open boards is explained.
    *Otherwise* stop, and port to KiCad's IPC API.
-2. **One board without KiCad.** Model (done), library import (done), pours (done), the existing solvers.
+2. **One board without KiCad.** Model, library import, pours and the existing solvers (all done).
    *Go on if* probe-wink, rebuilt this way, is ordered, assembled and works.
 3. **Requirements all the way through.** The rules in the skills become requirement kinds and checks.
    *Go on if* the `layout-reviewer` agent finds nothing on a board that a requirement should have

@@ -171,9 +171,11 @@ class _Bed:
 
     def limit(self, rules, c):
         """The clearance this pour owes a piece of copper."""
+        apart = rules.apart.get(frozenset((self.pour.net, c.net)), 0.0)
         if c.clearance is not None and c.kind != "pour":
-            return max(c.clearance, rules.clearance)
-        return max(rules.of(self.pour.net), rules.of(c.net), self.pour.clearance, c.clearance or 0.0, rules.clearance)
+            return max(c.clearance, rules.clearance, apart)
+        return max(apart, rules.of(self.pour.net), rules.of(c.net), self.pour.clearance, c.clearance or 0.0,
+                   rules.clearance)
 
     def fill(self, foreign, kin):
         """Its pieces beside the copper of the pours that go before it: [(limit, shape)] and shapes."""
@@ -229,7 +231,8 @@ class _Items:
                 self.at[c.id, c.layer] = self.any[c.id] = c
         self.hole_tree = STRtree([h.shape for h in layout.holes])
         self.far = max([0.0, layout.rules.clearance, layout.rules.hole, layout.rules.edge, layout.rules.default,
-                        *layout.rules.nets.values(), *(c.clearance or 0.0 for c in self.copper),
+                        *layout.rules.nets.values(), *layout.rules.apart.values(),
+                        *(c.clearance or 0.0 for c in self.copper),
                         *(p.clearance for p in layout.pours)]) + 0.1
         self.pads = {}
         for c in self.copper:
