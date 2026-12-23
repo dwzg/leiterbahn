@@ -32,5 +32,8 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "B"]
 ignore = ["E741"]   # l/I/O as names: common in geometry code (layer, index)
 
+[tool.ruff.lint.per-file-ignores]
+"experiments/*" = ["E501"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

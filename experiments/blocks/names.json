@@ -1,0 +1,19 @@
+{"parts": {
+  "lead": "J1", "input.reverse": "D1", "input.tvs": "D2", "input.bulk": "C12",
+  "converter.ic": "U1", "converter.cin": "C2", "converter.cin2": "C1", "converter.cin3": "C11", "converter.boot": "C3",
+  "converter.enable": "R8", "converter.diode": "D3", "converter.coil": "L1", "converter.cout": "C4", "converter.cout2": "C13",
+  "converter.divider.high": "R9", "converter.divider.low": "R10",
+  "mcu.ic": "U2", "mcu.small": "C6", "mcu.bulk": "C5", "mcu.wait": "C7", "mcu.pull_en": "R11", "mcu.strap2": "R12",
+  "mcu.strap8": "R13", "mcu.strap9": "R14", "mcu.led": "D5", "mcu.led_r": "R7",
+  "swap.relay": "K1", "swap.switch": "Q1", "swap.catch": "D4", "swap.series": "R5", "swap.hold_off": "R6",
+  "up.divider.high": "R1", "up.divider.low": "R2", "up.filter": "C8", "up.clamp": "D6", "up.switch": "Q2", "up.pull_up": "R17",
+  "down.divider.high": "R3", "down.divider.low": "R4", "down.filter": "C9", "down.clamp": "D7", "down.switch": "Q3",
+  "down.pull_up": "R18", "level.divider.high": "R15", "level.divider.low": "R16", "level.filter": "C10",
+  "is_right": "JP1", "clip": "J2", "dm": "TP1", "dp": "TP2", "t3v3": "TP3", "t12v": "TP4", "tgnd": "TP5"},
+ "nets": {
+  "input.lead": "VBAT_IN", "input.rail": "+12V", "input.gnd": "GND", "converter.vout": "+3V3", "converter.sw": "BUCK_SW",
+  "converter.cb": "BUCK_CB", "converter.divider.out": "BUCK_FB", "converter.enable.2": "BUCK_EN", "mcu.en": "EN",
+  "mcu.boot": "BOOT", "mcu.ic.IO8": "IO8", "mcu.ic.IO2": "IO2", "mcu.ic.IO7": "LED", "mcu.led.A": "LED_A",
+  "is_right.1": "SIDE", "dm.1": "USB_DN", "dp.1": "USB_DP", "level.out": "VSENSE", "swap.control": "RELAY_DRV",
+  "swap.base": "RELAY_G", "swap.relay.COIL-": "COIL_LO", "up.line": "HARN_UP", "down.line": "HARN_DOWN", "lead.2": "RET_UP",
+  "lead.4": "RET_DOWN", "up.gate": "UP_G", "down.gate": "DN_G", "up.out": "SENSE_UP", "down.out": "SENSE_DOWN"}}

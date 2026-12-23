@@ -6,6 +6,8 @@ five parts of step 2: [the pours](#step-2-so-far-the-pours-against-kicad),
 [the way from a design to a board](#step-2-so-far-from-design-to-board) and
 [probe-wink itself](#step-2-so-far-probe-wink-without-kicad), ready to be ordered. No board made this way has been ordered yet.
 
+How designs could be written as classes, with behaviour, is a proposal of its own: [electronics as classes](language.md).
+
 ## The verdict
 
 It makes sense, in a narrower form than "our own electronics-as-code system":
