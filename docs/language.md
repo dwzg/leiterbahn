@@ -60,9 +60,13 @@ it was written with the finished board at hand, so it does not show that an AI d
 |---|---|---|
 | **Python** | AI models write it well. Everything we have is in it. Notebooks, numpy and ngspice are next to it | Units are checked when it runs, not in the editor. Nothing stops a class from doing something unrelated |
 | TypeScript | Checked in the editor | tscircuit is there already, with a head start |
-| Rust | Its traits fit best of all | A compile for every changed resistor. Hard to read for people who know electronics |
+| **Rust**, the close second | Its traits fit best of all: a wrong unit or a missing footprint does not compile. The router is in it, and probe-wink's firmware, which can be held against the board in the same program | Longer to write and harder to read. AI models do somewhat worse in it. Values, currents and wrong pins still only show when it runs, as in Python |
 | C# | Good classes and interfaces | Little for electronics around it, and a second stack for us |
 | Our own | Units, ranges and joining as part of the grammar, best errors | Parser, editor support, debugger, packages and manual, all before the first resistor. No model has ever seen it |
+
+Compile time is no argument against Rust. In a small trial, changing a resistor and running again took 0.13 s, and 0.33 s with
+6,400 lines of blocks around it. The Python trial takes 0.19 s for probe-wink. A design also runs in full each time, so what
+Rust finds when compiling, Python finds a moment later, as long as the core checks for it.
 
 What others did:
 
