@@ -14,29 +14,39 @@ import shapely
 from shapely.ops import nearest_points
 
 from .check import SLACK, Finding, _walls, check
+from .footprint import layer_indices
 from .plain import plain, say
+from .trace import way
 
-KINDS = Literal["near", "length", "width", "gap", "side", "edge", "other"]
+KINDS = Literal["near", "path", "length", "width", "gap", "clear", "side", "edge", "other"]
 
 
 @dataclass
 class Requirement:
     """Something that must be true of the finished board."""
-    kind: KINDS = say("near: the pad in `of` within `limit` mm of the pad in `to`, by their middles. length: tracks "
-                      "of a net in `of` at most `limit` mm in all. width: each track of the nets in `of` at least "
-                      "`limit` mm. gap: copper of the nets in `of` at least `limit` mm from that of the nets in `to`, "
-                      "on every layer. side: the parts in `of` on the side in `to`. edge: the parts in `of` at most "
-                      "`limit` mm from the board's edge. other: what `text` says, for a person to look at")
+    kind: KINDS = say("near: the pad in `of` within `limit` mm of the pad in `to`, by their middles. path: the way "
+                      "through the copper from the pad in `of` to that in `to`, pours included, at most `limit` mm and "
+                      "`vias` vias long. length: tracks of a net in `of` at most `limit` mm in all. width: each track "
+                      "of the nets in `of` at least `limit` mm. gap: copper of the nets in `of` at least `limit` mm "
+                      "from that of the nets in `to`, on every layer. clear: in the area round the pads in `of`, "
+                      "larger by `limit` mm, on `layers`, no copper but that of their parts and of the nets in `to`. "
+                      "side: the parts in `of` on the side in `to`. edge: the parts in `of` at most `limit` mm from "
+                      "the board's edge. other: what `text` says, for a person to look at")
     why: str = say("the reason, and where it comes from: a datasheet and its page, a measurement")
     of: list[str] = say("pads (\"U1.3\"), nets or parts", make=list)
     to: list[str] = say("pads, nets, or \"front\" or \"back\"", make=list)
     limit: float | None = say("mm", None)
+    vias: int = say("for kind path: so many at most", 0)
+    layers: list[str] = say("for kind clear: \"front\", \"inner\", \"back\" or names", make=lambda: ["front"])
     text: str = say("for kind other", "")
 
     def __str__(self):
         a, b = ", ".join(self.of), ", ".join(self.to)
         n = "%g mm" % self.limit if self.limit is not None else "?"
         return {"near": "%s within %s of %s" % (a, n, b), "length": "%s no longer than %s" % (a, n),
+                "path": "copper from %s to %s no longer than %s, with %s" % (
+                    a, b, n, "%d vias at most" % self.vias if self.vias else "no via"),
+                "clear": "nothing but %s round %s on %s" % (b or "their nets", a, ", ".join(self.layers)),
                 "width": "%s at least %s wide" % (a, n), "gap": "%s at least %s from %s" % (a, n, b),
                 "side": "%s on the %s" % (a, b), "edge": "%s within %s of the edge" % (a, n)}.get(self.kind, self.text)
 
@@ -51,6 +61,17 @@ def _names(v):
 def near(a, b, limit):
     """Pad `a` within `limit` mm of pad `b`, middle to middle."""
     return Requirement("near", "", _names(a), _names(b), float(limit))
+
+
+def path(a, b, limit, vias=0):
+    """The way through the copper from pad `a` to pad `b` at most `limit` mm long, with at most so many vias."""
+    return Requirement("path", "", _names(a), _names(b), float(limit), vias=vias)
+
+
+def clear(pads, nets, margin=0.0, layers=("front",)):
+    """The area round `pads`, and `margin` mm more, holds no copper but that of `nets` and of the pads' own parts: the
+    loop of a converter, or whole ground under it (layers=["back"])."""
+    return Requirement("clear", "", _names(pads), _names(nets), float(margin), layers=_names(layers))
 
 
 def length(nets, limit):
@@ -173,6 +194,57 @@ def _held(r, value, met, at=None, text=""):
     return Answer(r, "met" if met else "failed", value, at, text)
 
 
+def hull(pads):
+    """The area round pads, a list of Copper."""
+    return shapely.union_all([c.shape for c in pads]).convex_hull
+
+
+def _path(b, r):
+    ends = []
+    for name in (r.of[0], r.to[0]):
+        if name not in b.pads:
+            return Answer(r, "not checked", text="the board has no pad %s" % name)
+        ends.append([(c.layer, _middle(c.shape)) for cu in b.pads[name].values() for c in cu])
+    net = next(iter(b.pads[r.of[0]].values()))[0].net
+    if net != next(iter(b.pads[r.to[0]].values()))[0].net or not net:
+        return Answer(r, "failed", text="%s and %s are not on one net" % (r.of[0], r.to[0]))
+    copper, layers = {}, {}
+    for c in b.nets[net]:
+        copper.setdefault(c.layer, []).append(c.shape)
+    barrels = [(h.shape.centroid.coords[0], h.layers, h.kind == "via") for h in b.layout.holes
+               if h.net == net and h.plated]
+    layers = {n: shapely.union_all(shapes) for n, shapes in copper.items()}
+    at = _spot(shapely.Point(ends[0][0][1]))
+    # (first as asked; if there is no such way, any way at all, for the report)
+    found = way(layers, barrels, *ends, r.limit * 1.02, r.vias) or way(layers, barrels, *ends, 3 * r.limit + 10, 6)
+    if found is None:
+        return Answer(r, "failed", at=at, text="no way within %g mm" % (3 * r.limit + 10))
+    long, vias, _ = found
+    return _held(r, long, long <= r.limit + 0.005 and vias <= r.vias, at,
+                 "%.2f mm%s" % (long, " and %d vias" % vias if vias else ""))
+
+
+def _middle(shape):
+    p = shape.centroid
+    return (p if shape.covers(p) else shape.representative_point()).coords[0]
+
+
+def _clear(b, r):
+    pads = [c for name in r.of for cu in b.pads.get(name, {}).values() for c in cu]
+    gone = [name for name in r.of if name not in b.pads]
+    if gone:
+        return Answer(r, "not checked", text="the board has no pad " + ", ".join(gone))
+    area = hull(pads).buffer(r.limit or 0.0)
+    own = {c.part for c in pads}
+    for n in layer_indices(r.layers, b.layout.layers):
+        for c in (*b.layout.copper, *b.walls):
+            if c.layer == n and c.net not in r.to and c.part not in own and c.shape.intersects(area) and (
+                    both := c.shape.intersection(area)).area > SLACK:
+                return _held(r, None, False, _spot(both.representative_point()), "%s [%s] on %s" % (
+                    c.name, c.net, b.layout.layers[n]))
+    return Answer(r, "met")
+
+
 def _length(b, r):
     worst = (-1.0, None, "")
     for net in r.of:
@@ -245,7 +317,8 @@ def _edge(b, r):
     return _held(r, worst[0], worst[0] <= r.limit, worst[1], worst[2])
 
 
-_TESTS = {"near": _near, "length": _length, "width": _width, "gap": _gap, "side": _side, "edge": _edge}
+_TESTS = {"near": _near, "path": _path, "clear": _clear,
+          "length": _length, "width": _width, "gap": _gap, "side": _side, "edge": _edge}
 
 
 def answer(layout, requirements):

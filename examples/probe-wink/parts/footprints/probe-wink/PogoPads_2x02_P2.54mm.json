@@ -1,0 +1,21 @@
+{
+ "format": 1,
+ "name": "probe-wink:PogoPads_2x02_P2.54mm",
+ "pads": [
+  {"number": "1", "at": [0.0, 0.0], "size": [1.6, 1.6], "paste": []},
+  {"number": "2", "at": [2.54, 0.0], "size": [1.6, 1.6], "radius": 0.8, "paste": [], "spoke_angle": -45.0},
+  {"number": "3", "at": [0.0, 2.54], "size": [1.6, 1.6], "radius": 0.8, "paste": [], "spoke_angle": -45.0},
+  {"number": "4", "at": [2.54, 2.54], "size": [1.6, 1.6], "radius": 0.8, "paste": [], "spoke_angle": -45.0}
+ ],
+ "courtyard": {"front": [[[-1.05, -1.05], [3.59, -1.05]], [[3.59, -1.05], [3.59, 3.59]], [[3.59, 3.59], [-1.05, 3.59]], [[-1.05, 3.59], [-1.05, -1.05]]]},
+ "drawings": [
+  {"on": "fab front", "path": [[-0.9, -0.9], [3.44, -0.9]], "width": 0.1},
+  {"on": "fab front", "path": [[3.44, -0.9], [3.44, 3.44]], "width": 0.1},
+  {"on": "fab front", "path": [[3.44, 3.44], [-0.9, 3.44]], "width": 0.1},
+  {"on": "fab front", "path": [[-0.9, 3.44], [-0.9, -0.9]], "width": 0.1},
+  {"on": "silk front", "path": [[-1.3, -0.6], [-1.3, 0.6]], "width": 0.15}
+ ],
+ "text": "2x2 bare pads on a 2.54 mm grid for a pogo clip or spring-pin adapter; no part fitted",
+ "flags": ["smd", "exclude_from_pos_files", "exclude_from_bom"],
+ "source": {"from": "probe-wink:PogoPads_2x02_P2.54mm", "sha256": "eaf9320925e7b6d9e0ef95d1810c139e37aa28c526d5e4bd6b2b98828447bffc", "made by": "probe-wink"}
+}

@@ -1,0 +1,34 @@
+{
+ "pins": {
+  "1": [
+   "CB",
+   "input"
+  ],
+  "2": [
+   "GND",
+   "power_in"
+  ],
+  "3": [
+   "FB",
+   "input"
+  ],
+  "4": [
+   "~{SHDN}",
+   "input"
+  ],
+  "5": [
+   "VIN",
+   "power_in"
+  ],
+  "6": [
+   "SW",
+   "output"
+  ]
+ },
+ "footprint": "Package_TO_SOT_SMD:SOT-23-6",
+ "text": "Simple Switcher Buck Regulator, Vin=4-40V, Iout=600mA, Adjustable output voltage, SOT-23-6 package",
+ "source": {
+  "from": "Regulator_Switching:LMR16006YQ",
+  "sha256": "ef428e0b4e88175384714ac16a71d49e3a632f37b2b22339928446bbd0327525"
+ }
+}

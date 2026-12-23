@@ -1,0 +1,17 @@
+{
+ "pins": {
+  "1": [
+   "A",
+   "passive"
+  ],
+  "2": [
+   "B",
+   "passive"
+  ]
+ },
+ "text": "Solder Jumper, 2-pole, open",
+ "source": {
+  "from": "Jumper:SolderJumper_2_Open",
+  "sha256": "53c582d6902b777631c4f07bd104b17da8e58f7c5a7fab89bba6dcdbf6290884"
+ }
+}

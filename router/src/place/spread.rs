@@ -249,7 +249,7 @@ impl Work<'_, '_> {
         let (mut xs, mut ys, mut dx, mut dy) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let two = |a: (usize, usize), b: (usize, usize)| [a, b];
         let nets = state.pins.iter().enumerate().map(|(n, pins)| (state.problem.nets[n].weight, pins.clone()));
-        let ties = state.tethers.iter().map(|&(a, b, w)| (w, two(a, b).to_vec()));
+        let ties = state.tethers.iter().map(|&(a, b, w, _)| (w, two(a, b).to_vec()));
         for (weight, pins) in nets.chain(ties) {
             if pins.len() < 2 {
                 continue;
@@ -383,7 +383,7 @@ impl Work<'_, '_> {
             }
         }
         for &t in &state.tied[p] {
-            let (a, b, w) = state.tethers[t];
+            let (a, b, w, _) = state.tethers[t];
             let (a, b) = (self.pin(a.0, a.1), self.pin(b.0, b.1));
             total += w * ((a[0] - b[0]).abs() + (a[1] - b[1]).abs());
         }

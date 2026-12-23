@@ -225,6 +225,9 @@ A board as it is meant to be: parts, nets, rules and requirements, and no geomet
 - class `Pair`: Two nets that run side by side and may come nearer to each other than to the rest.
 - class `Fill`: An area filled with the copper of a net, round everything else in it.
 - class `Area`: An area that stays free of some kinds of copper.
+- class `Silk`: How the print looks.
+- class `Text`: A text on the board. It has either a place or something it stands beside.
+- class `Assembly`: What the files for the assembler need beyond the board.
 - class `Model`: A board as it is meant to be.
   - `.rules()`: As the checker takes them.
 - `clean(name)`: A pin's name without KiCad's marks for a line above it.
@@ -243,12 +246,13 @@ A board as it is meant to be: parts, nets, rules and requirements, and no geomet
   - `.pin(name)`: All pads whose pin has that name.
 - class `Design`: Writes a Model. Libraries: folders of KiCad's symbols and footprints, needed only the first time a part is used: it is copied into `folder` then (parts/symbols and parts/footprints) and read from there.
   - `.__init__(name, size=None, layers=2, radius=0.0, folder='parts', libraries=(), limits=None, openings=None, **usual)`: 
-  - `.part(ref, kind='', footprint='', value='', pins=None, at=None, turn=0.0, side=None, fitted=True, **fields)`: Add a part. kind: a symbol "library:name" of KiCad, or, with `pins` ({number: name}, or {number: (name, type)}), a name of your own; "" for a part without pins. footprint: "library:name"; "" for the symbol's usual one. at: only if something outside the board fixes it. fields: manufacturer's number and such.
+  - `.part(ref, kind='', footprint='', value='', pins=None, at=None, turn=0.0, side=None, fitted=True, by_hand=False, **fields)`: Add a part. kind: a symbol "library:name" of KiCad, or, with `pins` ({number: name}, or {number: (name, type)}), a name of your own; "" for a part without pins. footprint: "library:name"; "" for the symbol's usual one. at: only if something outside the board fixes it. fields: manufacturer's number and such.
   - `.net(name, *pads, track=None, clearance=None, via=None)`: Join pads. May be said several times for one net: the pads add up.
   - `.open(*pads)`: Pads that are joined to nothing on purpose.
   - `.pair(a, b, gap)`: Two nets that run side by side.
   - `.fill(net, **how)`: Fill an area, by default the whole board, with a net's copper: see Fill.
   - `.keep_free(area, **how)`: Keep an area free of copper: see Area.
+  - `.text(text, **how)`: Print a text beside a part or a pad (`by`) or at a place of its own (`at`): see Text.
   - `.cut(*lines)`: Further lines of the board's edge; closed ones inside it are cut out.
   - `.require(requirement, why)`: State what must be true of the finished board (near(), length(), ... of leiterbahn.verdict), and why.
   - `.problems()`: Everything that is wrong with the design by itself, as texts.
@@ -260,6 +264,8 @@ What must be true of a board, and whether it is.
 
 - class `Requirement`: Something that must be true of the finished board.
 - `near(a, b, limit)`: Pad `a` within `limit` mm of pad `b`, middle to middle.
+- `path(a, b, limit, vias=0)`: The way through the copper from pad `a` to pad `b` at most `limit` mm long, with at most so many vias.
+- `clear(pads, nets, margin=0.0, layers=('front',))`: The area round `pads`, and `margin` mm more, holds no copper but that of `nets` and of the pads' own parts: the loop of a converter, or whole ground under it (layers=["back"]).
 - `length(nets, limit)`: The tracks of a net at most `limit` mm long in all.
 - `width(nets, limit)`: Every track of a net at least `limit` mm wide.
 - `gap(a, b, limit)`: The nets `a` at least `limit` mm from the nets `b`, on every layer: isolation, or quiet from noisy.
@@ -270,6 +276,7 @@ What must be true of a board, and whether it is.
 - class `Verdict`: 
   - `.state()`: "failed": something is wrong. "open": nothing is, but something was not checked or could not be read. "passed": every requirement is met and nothing else was found.
   - `.json()`: The same for programs, as JSON text.
+- `hull(pads)`: The area round pads, a list of Copper.
 - `answer(layout, requirements)`: An Answer for each requirement.
 - `differences(layout, nets, parts, rules=None)`: Where a layout has not the parts and nets of a design, or milder rules, as Findings of kind "design". nets: {net: ["U1.3", ...]}, parts: their references, rules: layout.Rules as the design has them.
 - `judge(layout, requirements=(), nets=None, parts=None, rules=None)`: The one verdict on a finished board. Without `nets` and `parts` it is not held against a design.
@@ -279,8 +286,9 @@ What must be true of a board, and whether it is.
 From a design to a checked board and its files for the fab: place, route, pour, judge.
 
 - class `Built`: 
-- `build(model, folder, before=None, tmp_dir=None, tries=4, seeds=4, say=None)`: The design as a board: a Built. folder: the project's footprints. before: the Result of an earlier build; what it has stays where the design still allows it. tries: placements that are routed at most, of `seeds` made.
-- `write(built, out)`: layout.json, verdict.json and, for a board with nothing wrong, the files for the fab in fab/. Of a board with something wrong no such files stay there from an earlier build either.
+- `build(model, folder, before=None, tmp_dir=None, tries=12, say=None)`: The design as a board: a Built. folder: the project's footprints. before: the Result of an earlier build; what it has stays where the design still allows it. tries: placements that are made and routed at most.
+- `files(model, built)`: The files for whoever makes the board and puts its parts on, as {name: text or bytes}.
+- `write(model, built, out)`: layout.json, verdict.json and, for a board with nothing wrong, the files for the fab in fab/. Of a board with something wrong no such files stay there from an earlier build either.
 
 ## `leiterbahn.result`
 
@@ -294,6 +302,7 @@ What the solvers made of a design: where each part is, and the tracks and vias b
 - `save(result, path)`: 
 - `load(path)`: 
 - `draw(model, folder, result, pours=True)`: The board as a Layout: the design's parts at their places, joined, and its pours filled round that.
+- `finish(model, folder, result)`: (the board as a Layout with everything on it, the references for which there was no room in print).
 
 ## `leiterbahn.place`
 
@@ -302,7 +311,7 @@ Where the parts of a design go: the design as a problem for `leiterbahn-route pl
 - class `Placed`: 
 - `problem(model, folder, held=None, seed=1, moves=20000, pulls=None, back=False)`: (the problem, its origin on the board). held: {reference: Spot} of parts that stay where they are though the design does not fix them. pulls: {index of a requirement: weight}. back: parts that may go to the back do.
 - `rank(placed)`: Lower is better.
-- `place(model, folder, tmp_dir, held=None, seeds=4, moves=20000)`: Several placements, each from another seed, the best first. Parts whose side is left open are put on the front as long as they have room there: a second side to solder costs more than a short track saves.
+- `place(model, folder, tmp_dir, held=None, seeds=range(1, 5), moves=20000)`: Several placements, each from another of the `seeds`, the best first. Parts whose side is left open are put on the front as long as they have room there: a second side to solder costs more than a short track saves.
 
 ## `leiterbahn.route`
 
@@ -311,9 +320,9 @@ The tracks of a board: a layout as a problem for `leiterbahn-route`, and its ans
 - `outlines(shape, high=0.1)`: A piece of copper as the router knows it: boxes, turned or not, and lines with round ends, that cover it.
 - `planes(layout, few=False)`: The inner layers that pours fill for the most part. few: of these only the fullest one of each net.
 - `apart(layout)`: {net: number of pieces its pads are in}, for the nets in more than one, pours counted as filled.
-- `problem(layout, model, narrow=False, step=None, few=False, rounds=ROUNDS)`: (problem for leiterbahn-route, the copper layers it lays tracks on) for a layout with its pours filled. narrow: a connection without a way at its width may be as narrow as the manufacturer allows, not only as narrow as the usual track. few: tracks may also run through inner layers that are poured, but for one of each net.
+- `problem(layout, model, narrow=False, step=None, few=False, rounds=ROUNDS, first=())`: (problem for leiterbahn-route, the copper layers it lays tracks on) for a layout with its pours filled. narrow: a connection without a way at its width may be as narrow as the manufacturer allows, not only as narrow as the usual track. first: what `_first` says is to be joined now, and nothing else. few: tracks may also run through inner layers that are poured, but for one of each net.
 - `tracks(prob, answer, routing, layers, model)`: The answer as ([Track], [Via]).
-- `route(model, folder, result, tmp_dir, passes=4, say=None, race=1)`: Lay what is missing in a Result, in place: tracks and vias are added to those it has. Returns the layout with its pours filled round them and {net: pieces} of what stayed apart.
+- `route(model, folder, result, tmp_dir, passes=4, say=None, race=1, ways='both')`: Lay what is missing in a Result, in place: tracks and vias are added to those it has. Returns the layout with its pours filled round them and {net: pieces} of what stayed apart.
 
 ## `leiterbahn.solver`
 
@@ -357,6 +366,7 @@ The land pattern of a part as plain data: its pads, holes, courtyard and drawing
 - `dumps(footprint)`: The footprint as JSON text, one line for each pad and drawing. What has its usual value is left out.
 - `loads(text)`: The footprint in a JSON text. A key it does not know is an error: it may be a limit that would be lost.
 - `save(footprint, path)`: 
+- `file_of(folder, name)`: Where a project keeps the footprint "library:name".
 - `load(path)`: 
 - `turned(p, degrees)`: The point turned about the origin, anticlockwise as seen on a sheet whose y axis points down.
 - `outline(pad)`: The copper of a pad where it lies in the footprint.
@@ -377,6 +387,22 @@ Fill the pours of a board: copper round everything foreign, tied to the pads of 
 - `fill(layout)`: The copper of every pour of a layout, as Copper. What an earlier filling left in the layout is not looked at.
 - `filled(layout)`: The layout with its pours filled anew.
 
+## `leiterbahn.silk`
+
+The legend: outlines and marks of the parts, their references, and the texts a design asks for.
+
+- `unknown(text)`: The characters of a text for which there are no letters.
+- `lines(text, size, turn=0.0, align='center', mirror=False)`: The lines of a text whose capitals are `size` mm high, about its middle (or its left or right end).
+- `ink(paths, width)`: Lines as printed.
+- `placed(model)`: [(text, shape, its number of the side)] of the texts with a place of their own.
+- `draw(model, folder, spots, layout)`: Puts the print on the board that `layout` is, and returns the references that found no place. In `spots`: where the parts are.
+
+## `leiterbahn.trace`
+
+The shortest way through copper from one pad to another, as a current could take it: along tracks, across pads and pours, down vias. DRC says that two pads are joined; it does not say that the way is ten times as long as it has to be.
+
+- `way(copper, barrels, starts, ends, most, vias=0)`: (mm, vias, [(layer, points)]) of the shortest way with at most so many vias, or None if there is none within a box `most` round the start. copper: {layer: shape} of one net; barrels: [((x, y), layers, is it a via)]; starts and ends: [(layer, (x, y))].
+
 ## `leiterbahn.check`
 
 Is a finished board right? Looks at its geometry only and shares no code with what made it.
@@ -391,16 +417,28 @@ Is a finished board right? Looks at its geometry only and shares no code with wh
 - `widths(layout)`: Tracks, vias and the rings round holes below the least the rules allow.
 - `courtyards(layout)`: Parts that stand on each other.
 - `keepouts(layout)`: Copper where a rule area allows none of its kind.
+- `silkscreen(layout)`: Print on openings of the solder mask or beyond the edge, and texts that found no place.
 - `check(layout)`: All of the above: Report(findings, unchecked).
 
 ## `leiterbahn.gerber`
 
-Fab files from a board's geometry: Gerber X2 for copper, mask, paste and edge, Excellon for the holes.
+Fab files from a board's geometry: Gerber X2 for copper, mask, paste, print and edge, Excellon for the holes.
 
 - `regions(shapes)`: Gerber lines that fill the shapes. Those with openings go first, as what clears an opening clears everything drawn before it.
 - `copper(pieces)`: Gerber lines for the copper of one layer.
 - `drills(holes, function)`: An Excellon file for these holes.
-- `write(layout, folder)`: Write the files into folder: {file name: what it is}. Raises ValueError for a board without a closed outline.
+- `files(layout)`: The files as {name: text}. Raises ValueError for a board without a closed outline.
+- `write(layout, folder)`: Write the files into folder: {file name: what it is}.
+
+## `leiterbahn.assembly`
+
+For whoever puts the parts on the board: parts list, placement file, and a drawing of each side.
+
+- `machine(model)`: The references of the parts a machine places: fitted, not by hand, and with the supplier's number.
+- `numberless(model)`: The references of the parts a machine should place but that have no supplier's number, if any part has one.
+- `bom(model)`: The parts list: one line for each supplier's number.
+- `placement(model, spots)`: The placement file: where each part of the parts list goes and how it is turned.
+- `drawing(model, spots, layout, side, scale=12)`: One side of the board as it is seen, as SVG: every part with its reference. Pin 1 is filled; parts that are not fitted are dashed.
 
 ## `leiterbahn.kicad.read`
 

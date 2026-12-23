@@ -89,6 +89,13 @@ pub struct Tether {
     pub to: (usize, String),
     #[serde(default = "one")]
     pub weight: f64,
+    /// Farther apart than this, middle to middle, each millimetre costs `FAR` more: it is asked for, not wished.
+    #[serde(default)]
+    pub limit: Option<f64>,
+    /// Its net, where the way has to stay on one layer: two such lines of different nets that cross
+    /// cannot both be short, and each crossing costs `CROSS`.
+    #[serde(default)]
+    pub flat: String,
 }
 
 /// A rectangle no courtyard may reach into, on the sides named ("F", "B" or "FB").
@@ -217,6 +224,12 @@ pub struct Placed {
 
 const ROTS: [u32; 4] = [0, 90, 180, 270];
 const CELL: f64 = 2.5;
+/// What a millimetre beyond the limit of a tether costs, in mm.
+const FAR: f64 = 25.0;
+/// The same at the start: parts must be able to get past each other before the limits harden.
+const FAR_FIRST: f64 = 1.0;
+/// What it costs, in mm, that two lines cross which both have to stay on one layer (less at the start, as `FAR`).
+const CROSS: f64 = 15.0;
 /// Side of the squares in which pads are counted, mm.
 pub const BIN: f64 = 2.0;
 
@@ -246,7 +259,12 @@ struct State<'a> {
     /// Per net: (part, pad number). Per part: its nets and tethers.
     pins: Vec<Vec<(usize, usize)>>,
     of_part: Vec<Vec<usize>>,
-    tethers: Vec<(Pin, Pin, f64)>,
+    tethers: Vec<(Pin, Pin, f64, f64)>,
+    /// `FAR`, on its way there.
+    far: f64,
+    /// The tethers that have to stay on one layer, and the number of the net of each (0: it need not).
+    flat: Vec<usize>,
+    lane: Vec<usize>,
     tied: Vec<Vec<usize>>,
     /// Per part: (pad number, the rectangles of which one must hold it).
     over: Vec<Vec<(usize, Vec<[f64; 4]>)>>,
@@ -402,9 +420,32 @@ impl State<'_> {
     }
 
     fn tether_cost(&self, t: usize) -> f64 {
-        let (a, b, w) = self.tethers[t];
+        let (a, b, w, limit) = self.tethers[t];
         let (p, q) = (self.pad(a.0, a.1), self.pad(b.0, b.1));
-        w * ((p[0] - q[0]).abs() + (p[1] - q[1]).abs())
+        let (dx, dy) = (p[0] - q[0], p[1] - q[1]);
+        w * (dx.abs() + dy.abs()) + self.far * (dx.hypot(dy) - limit).max(0.0)
+    }
+
+    /// What it costs that the line of this tether crosses others; `ties` (sorted) are asked one by one, and a
+    /// pair of them counts once.
+    fn cross_cost(&self, t: usize, ties: &[usize]) -> f64 {
+        if self.lane[t] == 0 {
+            return 0.0;
+        }
+        let ends = |t: usize| {
+            let (a, b, ..) = self.tethers[t];
+            (self.pad(a.0, a.1), self.pad(b.0, b.1))
+        };
+        let side = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0.0;
+        let (a, b) = ends(t);
+        let crossed = |&&u: &&usize| {
+            if self.lane[u] == self.lane[t] || (u < t && ties.binary_search(&u).is_ok()) {
+                return false;
+            }
+            let (c, d) = ends(u);
+            side(a, b, c) != side(a, b, d) && side(c, d, a) != side(c, d, b)
+        };
+        self.flat.iter().filter(crossed).count() as f64 * CROSS * self.far / FAR
     }
 
     /// What the part costs by itself: (pull to its anchor, being on the back).
@@ -422,7 +463,8 @@ impl State<'_> {
             nets: (0..self.pins.len()).map(|n| self.net_cost(n)).sum(),
             ..Cost::default()
         };
-        c.tethers = (0..self.tethers.len()).map(|t| self.tether_cost(t)).sum();
+        let all: Vec<usize> = (0..self.tethers.len()).collect();
+        c.tethers = all.iter().map(|&t| self.tether_cost(t) + self.cross_cost(t, &all)).sum();
         for p in 0..self.pose.len() {
             let (pull, back) = self.own_cost(p);
             c.pull += pull;
@@ -447,7 +489,7 @@ impl State<'_> {
         nets.dedup();
         ties.sort_unstable();
         ties.dedup();
-        total + nets.iter().map(|&n| self.net_cost(n)).sum::<f64>() + ties.iter().map(|&t| self.tether_cost(t)).sum::<f64>()
+        total + nets.iter().map(|&n| self.net_cost(n)).sum::<f64>() + ties.iter().map(|&t| self.tether_cost(t) + self.cross_cost(t, ties)).sum::<f64>()
     }
 
     /// Put the part's courtyard middle at (cx, cy) in this form, its origin on the grid.
@@ -475,7 +517,9 @@ fn sweep(state: &mut State, rng: &mut Rng, free: &[usize], span: [u64; 3], hot: 
         let warmth = hot * problem.warm * (problem.cold / problem.warm).powf(progress);
         let radius = (reach * (1.0 - progress).powi(2)).max(4.0 * problem.grid);
         let a = free[rng.below(free.len())];
-        let kind = rng.unit();
+        state.far = FAR_FIRST * (FAR / FAR_FIRST).powf(progress);
+        let held: Vec<usize> = state.tied[a].iter().copied().filter(|&t| state.tethers[t].3 < f64::MAX).collect();
+        let kind = if held.is_empty() { rng.unit() } else { rng.unit() * 1.3 };
         let mut who = vec![a];
         let ra = state.rect(a);
         let (cx, cy) = ((ra[0] + ra[2]) / 2.0, (ra[1] + ra[3]) / 2.0);
@@ -492,6 +536,35 @@ fn sweep(state: &mut State, rng: &mut Rng, free: &[usize], span: [u64; 3], hot: 
                 continue;
             }
             next.push(state.pose_at(a, form, cx, cy));
+        } else if kind > 1.15 {
+            // to where one of its limits is met, any way round
+            let (p, q, _, limit) = state.tethers[held[rng.below(held.len())]];
+            let (mine, other) = if p.0 == a { (p, q) } else { (q, p) };
+            let form = rng.below(4) * 2 + old_form % 2;
+            let Some(shape) = state.forms[a][form].as_ref().filter(|_| other.0 != a) else { continue };
+            let (at, r) = (state.pad(other.0, other.1), shape.rect);
+            let from = shape.pads[mine.1];
+            let (dx, dy) = ((rng.unit() * 2.0 - 1.0) * limit, (rng.unit() * 2.0 - 1.0) * limit);
+            next.push(state.pose_at(a, form, at[0] + dx - from[0] + (r[0] + r[2]) / 2.0, at[1] + dy - from[1] + (r[1] + r[3]) / 2.0));
+        } else if kind > 1.0 {
+            // a shift, and all that is held to it by limits goes along
+            let mut i = 0;
+            while i < who.len() {
+                for &t in &state.tied[who[i]] {
+                    let (p, q, _, limit) = state.tethers[t];
+                    for v in [p.0, q.0] {
+                        if limit < f64::MAX && !problem.parts[v].fixed && !who.contains(&v) {
+                            who.push(v);
+                        }
+                    }
+                }
+                i += 1;
+            }
+            let (dx, dy) = ((rng.unit() * 2.0 - 1.0) * radius, (rng.unit() * 2.0 - 1.0) * radius);
+            for &v in &who {
+                let r = state.rect(v);
+                next.push(state.pose_at(v, state.pose[v].form, (r[0] + r[2]) / 2.0 + dx, (r[1] + r[3]) / 2.0 + dy));
+            }
         } else {
             // change places with another part, each keeping its rotation and taking the other's side
             let b = free[rng.below(free.len())];
@@ -624,13 +697,20 @@ pub fn place(problem: &Problem, say: &mut dyn FnMut(String)) -> Result<Placed, S
         }
     }
     let mut tethers = Vec::new();
+    let mut lanes: Vec<&str> = vec![""];
+    let mut lane = Vec::new();
     let mut tied = vec![Vec::new(); n];
     for (k, t) in problem.tethers.iter().enumerate() {
         let (a, b) = (pin(&t.from)?, pin(&t.to)?);
         tied[a.0].push(k);
         tied[b.0].push(k);
-        tethers.push((a, b, t.weight));
+        tethers.push((a, b, t.weight, t.limit.unwrap_or(f64::MAX)));
+        if !lanes.contains(&t.flat.as_str()) {
+            lanes.push(&t.flat);
+        }
+        lane.push(lanes.iter().position(|l| *l == t.flat).unwrap());
     }
+    let flat: Vec<usize> = (0..lane.len()).filter(|&t| lane[t] > 0).collect();
     let nx = (problem.size[0] / CELL).ceil().max(1.0) as usize;
     let ny = (problem.size[1] / CELL).ceil().max(1.0) as usize;
     let bx = (problem.size[0] / BIN).ceil().max(1.0) as usize;
@@ -644,6 +724,9 @@ pub fn place(problem: &Problem, say: &mut dyn FnMut(String)) -> Result<Placed, S
         pins,
         of_part,
         tethers,
+        far: FAR,
+        flat,
+        lane,
         tied,
         over,
         cells,

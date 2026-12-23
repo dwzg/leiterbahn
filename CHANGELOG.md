@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.47.0
+
+Added (the fifth part of step 2 of `docs/concept.md`)
+- `examples/probe-wink`: a real board as a design, with the layout the build made of it. Ready to be ordered, not made yet.
+- Requirements `path` (the way in the copper between two pads, with a limit in mm and in vias) and `clear` (an area that
+  holds no copper but that of some nets). `leiterbahn.trace` measures the first; the placer and the router work towards both.
+- `Fill.stitch`: vias that join a net's pours from layer to layer, set after everything else and anew in each build.
+- `leiterbahn.silk`: the footprints' print, references where there is room, and the texts a design asks for
+  (`Design.text()`). Print on openings of the solder mask or beyond the edge, and texts without room, are findings.
+- `leiterbahn.assembly`: parts list and placement file with JLCPCB's columns, and a drawing of each side. `Component.by_hand`
+  and `Model.assembly` steer them. The build also packs the Gerber files into one ZIP.
+- Router: `place` takes a `limit` for a tether, and `flat` for those that must not cross.
+
+Changed
+- `build` makes and routes placements four at a time, twelve at most (`--tries`; `--seeds` is gone). It says of each what is
+  wrong with it. `build.write()` takes the model first; `place.place()` takes the seeds as a list.
+- A part that stays is in the way only where it is: others may go behind it or into corners its courtyard leaves.
+
+Fixed
+- Parts of one library footprint shared the ids of their pads. The router could take pads for joined that were not, and the
+  checker could miss a short between two such pads. 0.46.0 has this mistake.
+
 ## 0.46.0
 
 Added (the fourth part of step 2 of `docs/concept.md`)

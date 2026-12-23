@@ -1,23 +1,28 @@
 """Where the parts of a design go: the design as a problem for `leiterbahn-route place`, and its answer as places.
 
-Of the requirements `near` pulls two pads together, `edge` keeps a part in a strip along the board's edge,
+Of the requirements `near` and `path` pull two pads together, `edge` keeps a part in a strip along the board's edge,
 `side` says where it may be, and `length` makes a net's pads stay closer. What is fixed in the design stays. The
 placer counts lengths and knows nothing of tracks: whether a placement can be routed, routing it shows.
 """
+import dataclasses
 import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import shapely
 
-from . import design, solver, verdict
+from . import design, silk, solver, verdict
 from . import footprint as fp
 from .check import check
 from .layout import Layout, cover
 
 RAIL = 5                # a net with more pads than this is a supply rail: it is everywhere, and pulls less
 GAP = 0.2               # mm between courtyards: room for a track's edge
-PULL = 4.0              # what a millimetre between two pads that are to be near counts, against one of a net's box
+PULL = 0.5              # what a millimetre between two pads that are to be near counts, against one of a net's box;
+#                         beyond the limit it is far more
+WARM = 25.0             # mm: how much worse a move may be at the start where such limits hold. From a colder start the
+#                         parts of a tight group blocked each other: of 8 placements one met every limit, not six
+WAY = 0.7               # of the length a way through copper may have, this much is left for the straight line
 BARE = 0.25             # mm round the pads of a part that has no courtyard
 FULL = 0.6              # share of the front that courtyards may take before parts are put on the back
 BACK = 2.5              # mm that must be saved for a part to go to the back, once parts may be there
@@ -53,6 +58,25 @@ def _forms(model, prints, ref, turns, sides):
             key = "%d/%s" % (turn if len(turns) > 1 else 0, "F" if side == "front" else "B")
             out[key] = dict(box=list(box), pads=at)
     return out, through, area, 0.0 if yards else BARE
+
+
+def _held(model, prints, ref, spot):
+    """(the largest rectangle of a part that stays, [(rectangle, sides)] of what else is in the way) about its origin.
+    Where it stays, its true form is known: others may go into a corner its courtyard leaves, or behind it."""
+    t = Layout("", list(model.layers))
+    fp.place(t, prints[model.parts[ref].footprint], ref, (0.0, 0.0), spot.turn, spot.side)
+    yards, last = (t.parts[0].front, t.parts[0].back), len(model.layers) - 1
+    boxes = []
+    for n, side, yard in ((0, "F", yards[0]), (last, "B", yards[1])):
+        bare = [c.shape for c in t.copper if c.layer == n] + [h.shape for h in t.holes]
+        least = max(model.usual.clearance, BARE)
+        shapes = ([yard] if yard is not None else []) + [s.buffer(least, 4) for s in bare
+                                                         if yard is None or not yard.covers(s)]
+        boxes += [(b, side) for b in cover(shapely.union_all(shapes))] if shapes else []
+    own = "F" if spot.side == "front" else "B"
+    first = max((b for b in boxes if b[1] == own), key=lambda b: (b[0][2] - b[0][0]) * (b[0][3] - b[0][1]),
+                default=((0.0, 0.0, 0.0, 0.0), own))
+    return first[0], [b for b in boxes if b is not first]
 
 
 def _sides(model, ref):
@@ -94,13 +118,16 @@ def problem(model, folder, held=None, seed=1, moves=20000, pulls=None, back=Fals
     w, h = x1 - x0, y1 - y0
     last = len(model.layers) - 1
 
-    parts, area, free = [], 0.0, []
+    parts, area, free, keeps = [], 0.0, [], []
     for ref in sorted(model.parts):
         spot = held.get(ref)
         if spot:
-            forms, through, *_ = _forms(model, prints, ref, [spot.turn], [spot.side])
-            parts.append(dict(name=ref, at=[spot.at[0] - x0, spot.at[1] - y0, 0, spot.side == "back"], fixed=True,
-                              through=through, shapes=forms))
+            forms = _forms(model, prints, ref, [spot.turn], [spot.side])[0]
+            (form,), (sx, sy) = forms.values(), spot.at
+            form["box"], more = _held(model, prints, ref, spot)
+            keeps += [dict(box=[b[0] + sx, b[1] + sy, b[2] + sx, b[3] + sy], sides=s) for b, s in more]
+            parts.append(dict(name=ref, at=[sx - x0, sy - y0, 0, spot.side == "back"], fixed=True, through=False,
+                              shapes=forms))
             continue
         may = _sides(model, ref)
         if not may:
@@ -139,27 +166,39 @@ def problem(model, folder, held=None, seed=1, moves=20000, pulls=None, back=Fals
         if len(pins) > 1 and name not in poured:
             nets.append(dict(name=name, pins=pins, weight=(3.0 if name in short else 1.0) * (
                 0.25 if len(pins) > RAIL else 1.0)))
-    ties = []
-    for i, r in enumerate(model.requirements):
+    ties, on = [], {p: n for n, net in model.nets.items() for p in net.pads}
+    flat = {i: on.get(r.of[0], "") for i, r in enumerate(model.requirements) if r.kind == "path" and not r.vias}
+    for i, r in enumerate(map(_apart, model.requirements)):
         if r.kind == "near" and pin(r.of[0]) and pin(r.to[0]):
-            ties.append({"from": pin(r.of[0]), "to": pin(r.to[0]), "weight": pulls.get(i, PULL)})
+            ties.append({"from": pin(r.of[0]), "to": pin(r.to[0]), "weight": pulls.get(i, PULL),
+                         "limit": 0.98 * r.limit, "flat": flat.get(i, "")})
 
     outside = shapely.box(x0, y0, x1, y1).difference(board.buffer(1e-6))
-    keeps = [dict(box=list(b), sides="FB") for b in cover(outside)]
+    keeps += [dict(box=list(b), sides="FB") for b in cover(outside)]
     for a in model.areas:
         on = fp.layer_indices(a.layers, model.layers)
         sides = ("F" if 0 in on else "") + ("B" if last in on else "")
         if "pad" in a.bans and sides:
             keeps += [dict(box=list(b), sides=sides) for b in cover(shapely.Polygon(a.area).buffer(0))]
+    keeps += [dict(box=list(shape.buffer(model.silk.gap).bounds), sides="FB"[n]) for _, shape, n in silk.placed(model)]
     for k in keeps:
         k["box"] = [k["box"][0] - x0, k["box"][1] - y0, k["box"][2] - x0, k["box"][3] - y0]
-    return dict(size=[w, h], edge=model.limits.edge, gap=GAP, back_cost=BACK, keeps=keeps, parts=parts, nets=nets,
+    if ties:
+        moves, warm = round(2.5 * moves), dict(warm=WARM)
+    else:
+        warm = {}
+    return dict(warm, size=[w, h], edge=model.limits.edge, gap=GAP, back_cost=BACK, keeps=keeps, parts=parts, nets=nets,
                 tethers=ties, moves=moves, seed=seed, spread=True), (x0, y0)
+
+
+def _apart(r):
+    """A requirement as far as places alone can meet it: a way through copper is longer than the straight one."""
+    return dataclasses.replace(r, kind="near", limit=WAY * r.limit) if r.kind == "path" else r
 
 
 def _try(model, folder, held, seed, moves, tmp_dir, back):
     """One placement. A requirement that is not met pulls three times as hard in the next go."""
-    asked = [(i, r) for i, r in enumerate(model.requirements) if r.kind in ("near", "side", "edge")]
+    asked = [(i, r) for i, r in enumerate(map(_apart, model.requirements)) if r.kind in ("near", "side", "edge")]
     pulls, best = {}, None
     for go in range(4):
         prob, (x0, y0) = problem(model, folder, held, seed, moves, pulls, back)
@@ -189,15 +228,14 @@ def rank(placed):
     return placed.wrong, len(placed.unmet), placed.cost
 
 
-def place(model, folder, tmp_dir, held=None, seeds=4, moves=20000):
-    """Several placements, each from another seed, the best first. Parts whose side is left open are put on the front as
-    long as they have room there: a second side to solder costs more than a short track saves."""
+def place(model, folder, tmp_dir, held=None, seeds=range(1, 5), moves=20000):
+    """Several placements, each from another of the `seeds`, the best first. Parts whose side is left open are put on
+    the front as long as they have room there: a second side to solder costs more than a short track saves."""
     solver.binary()                                                     # (built once, not by several at a time)
 
     def all_of(back):
-        with ThreadPoolExecutor(min(seeds, os.cpu_count() or 1)) as pool:
-            return sorted(pool.map(lambda s: _try(model, folder, held, s, moves, tmp_dir, back),
-                                   range(1, seeds + 1)), key=rank)
+        with ThreadPoolExecutor(min(len(seeds), os.cpu_count() or 1)) as pool:
+            return sorted(pool.map(lambda s: _try(model, folder, held, s, moves, tmp_dir, back), seeds), key=rank)
 
     found = all_of(False)
     if found[0].wrong and any(len(_sides(model, ref)) == 2 for ref in model.parts if not model.parts[ref].fixed):

@@ -1,0 +1,22 @@
+{
+ "pins": {
+  "1": [
+   "B",
+   "input"
+  ],
+  "2": [
+   "E",
+   "passive"
+  ],
+  "3": [
+   "C",
+   "passive"
+  ]
+ },
+ "footprint": "Package_TO_SOT_SMD:SOT-23",
+ "text": "0.5A Ic, 80V Vce, general purpose NPN",
+ "source": {
+  "from": "Transistor_BJT:MMBTA06",
+  "sha256": "21613404a98f09ef7952e345c63ba191105b2dcc3dc41745f52902391f314a0a"
+ }
+}

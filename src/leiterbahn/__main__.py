@@ -34,8 +34,7 @@ def main(args=None):
     b.add_argument("design", help="design.json, or a Python file that makes a Design")
     b.add_argument("--out", help="where layout.json, verdict.json and fab/ go (beside the design)")
     b.add_argument("--anew", action="store_true", help="do not begin from the layout.json that is there")
-    b.add_argument("--seeds", type=int, default=4, help="placements to make (4)")
-    b.add_argument("--tries", type=int, default=4, help="placements to route at most (4)")
+    b.add_argument("--tries", type=int, default=12, help="placements to make and route at most (12)")
     c = sub.add_parser("check", help="judge the layout.json that is there, and change nothing")
     c.add_argument("design")
     c.add_argument("--out", help="where layout.json is (beside the design)")
@@ -50,7 +49,7 @@ def main(args=None):
             raise ValueError("%d problems:\n%s" % (len(wrong), "\n".join(wrong)))
         path = os.path.join(out, "layout.json")
         if a.what == "check":
-            verdict = design.judge(model, result.draw(model, folder, result.load(path)))
+            verdict = design.judge(model, result.finish(model, folder, result.load(path))[0])
             print(verdict)
             return STATES[verdict.state]
         before = result.load(path) if os.path.exists(path) and not a.anew else None
@@ -59,8 +58,8 @@ def main(args=None):
         return 3
     os.makedirs(out, exist_ok=True)
     design.save(model, os.path.join(out, "design.json"))
-    built = build.build(model, folder, before, seeds=a.seeds, tries=a.tries, say=lambda t: print(t, file=sys.stderr))
-    files = build.write(built, out)
+    built = build.build(model, folder, before, tries=a.tries, say=lambda t: print(t, file=sys.stderr))
+    files = build.write(model, built, out)
     print(built.verdict)
     for note in built.notes:
         print("note: " + note)

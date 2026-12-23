@@ -12,7 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = ["kicad/schematic.py", "kicad/verify.py", "kicad/board.py", "kicad/place.py", "kicad/planar.py",
            "kicad/netlist.py", "kicad/fab.py", "kicad/geometry.py", "kicad/negotiate.py", "kicad/intent.py",
            "design.py", "verdict.py", "build.py", "result.py", "place.py", "route.py", "solver.py",
-           "layout.py", "footprint.py", "pour.py", "check.py", "gerber.py", "kicad/read.py"]
+           "layout.py", "footprint.py", "pour.py", "silk.py", "trace.py", "check.py", "gerber.py", "assembly.py",
+           "kicad/read.py"]
 
 
 def doc(node):

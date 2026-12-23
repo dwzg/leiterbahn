@@ -1,0 +1,28 @@
+{
+ "format": 1,
+ "name": "Diode_SMD:D_SOD-123",
+ "pads": [
+  {"number": "1", "at": [-1.65, 0.0], "size": [0.9, 1.2], "radius": 0.225, "id": "8ca7cf40-9887-436c-bea9-a303f4626eef"},
+  {"number": "2", "at": [1.65, 0.0], "size": [0.9, 1.2], "radius": 0.225, "id": "6df6f7bc-2215-4f91-8920-244285a2df55"}
+ ],
+ "courtyard": {"front": [[[-2.35, -1.15], [-2.35, 1.15]], [[-2.35, -1.15], [2.35, -1.15]], [[2.35, -1.15], [2.35, 1.15]], [[2.35, 1.15], [-2.35, 1.15]]]},
+ "drawings": [
+  {"on": "silk front", "path": [[-2.36, -1.0], [-2.36, 1.0]], "width": 0.12, "id": "de699020-a29a-4525-a22d-28ad5ded289c"},
+  {"on": "silk front", "path": [[-2.36, -1.0], [1.65, -1.0]], "width": 0.12, "id": "e1b647a2-f10b-41c9-a10d-290cc557cf1b"},
+  {"on": "silk front", "path": [[-2.36, 1.0], [1.65, 1.0]], "width": 0.12, "id": "bb8e1113-3a33-4b8a-8d4d-dc28453c23b3"},
+  {"on": "fab front", "path": [[-1.4, -0.9], [1.4, -0.9]], "width": 0.1, "id": "4ad4e92b-9b64-4eed-8c4b-d96097a88e61"},
+  {"on": "fab front", "path": [[-1.4, 0.9], [-1.4, -0.9]], "width": 0.1, "id": "1ac565ca-970b-44d3-9087-59b04ab60eae"},
+  {"on": "fab front", "path": [[-0.75, 0.0], [-0.35, 0.0]], "width": 0.1, "id": "46dc275b-0899-4d0d-8713-b622e0c22f0e"},
+  {"on": "fab front", "path": [[-0.35, 0.0], [-0.35, -0.55]], "width": 0.1, "id": "9b27c55d-1944-4b36-b982-eb719a46d948"},
+  {"on": "fab front", "path": [[-0.35, 0.0], [-0.35, 0.55]], "width": 0.1, "id": "68f6cd3c-fdce-44a9-af86-78cf47501eda"},
+  {"on": "fab front", "path": [[-0.35, 0.0], [0.25, -0.4]], "width": 0.1, "id": "e7535fdf-c98f-460e-b3e7-c5c3c78dc09f"},
+  {"on": "fab front", "path": [[0.25, -0.4], [0.25, 0.4]], "width": 0.1, "id": "00b1df15-efaf-4389-b1a8-f9ec8af76c39"},
+  {"on": "fab front", "path": [[0.25, 0.0], [0.75, 0.0]], "width": 0.1, "id": "44d78e10-5c1c-4284-ba9c-163e5208ec30"},
+  {"on": "fab front", "path": [[0.25, 0.4], [-0.35, 0.0]], "width": 0.1, "id": "c82b3165-5533-40f3-a703-e13e1a64873f"},
+  {"on": "fab front", "path": [[1.4, -0.9], [1.4, 0.9]], "width": 0.1, "id": "c36e9a65-0388-45d7-9b3b-1648a22d40d4"},
+  {"on": "fab front", "path": [[1.4, 0.9], [-1.4, 0.9]], "width": 0.1, "id": "3ea8d381-2884-4493-a631-0d00c072c3e5"}
+ ],
+ "text": "SOD-123",
+ "flags": ["smd"],
+ "source": {"from": "Diode_SMD:D_SOD-123", "sha256": "fd16785935b01254e1076f490e12f0f096da73cf087adefce51225585c62557a", "made by": "pcbnew 10.0"}
+}

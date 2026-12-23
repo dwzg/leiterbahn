@@ -87,6 +87,21 @@
     "$ref": "#/$defs/Area"
    }
   },
+  "silk": {
+   "description": "how texts are printed",
+   "$ref": "#/$defs/Silk"
+  },
+  "texts": {
+   "description": "to be printed, besides the references",
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/Text"
+   }
+  },
+  "assembly": {
+   "description": "for the parts list and the placement file",
+   "$ref": "#/$defs/Assembly"
+  },
   "requirements": {
    "description": "what must be true of the finished board",
    "type": "array",
@@ -343,6 +358,11 @@
      "type": "boolean",
      "default": true
     },
+    "by_hand": {
+     "description": "fitted, but not by the machine: it is in no file for the assembler",
+     "type": "boolean",
+     "default": false
+    },
     "fields": {
      "description": "manufacturer's number, supplier's number, ...",
      "type": "object",
@@ -585,6 +605,17 @@
     "name": {
      "description": "for people",
      "type": "string"
+    },
+    "stitch": {
+     "description": "vias that join the net's fills on several layers, about this far apart",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    },
    "additionalProperties": false,
@@ -652,17 +683,148 @@
     "area"
    ]
   },
+  "Silk": {
+   "type": "object",
+   "description": "How the print looks.",
+   "properties": {
+    "size": {
+     "description": "height of a capital",
+     "type": "number",
+     "default": 1.0
+    },
+    "line": {
+     "description": "width of the pen",
+     "type": "number",
+     "default": 0.15
+    },
+    "gap": {
+     "description": "to openings in the solder mask",
+     "type": "number",
+     "default": 0.15
+    },
+    "references": {
+     "description": "print the parts' references where there is room",
+     "type": "boolean",
+     "default": true
+    }
+   },
+   "additionalProperties": false
+  },
+  "Text": {
+   "type": "object",
+   "description": "A text on the board. It has either a place or something it stands beside.",
+   "properties": {
+    "text": {
+     "description": "one line",
+     "type": "string"
+    },
+    "by": {
+     "description": "the part or the pad it stands beside, as near as there is room",
+     "type": "string"
+    },
+    "at": {
+     "description": "its middle, or the end that `align` names",
+     "anyOf": [
+      {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "minItems": 2,
+       "maxItems": 2
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "side": {
+     "description": "of the board",
+     "enum": [
+      "front",
+      "back"
+     ],
+     "default": "front"
+    },
+    "turn": {
+     "description": "degrees anticlockwise, seen from the front",
+     "type": "number",
+     "default": 0.0
+    },
+    "align": {
+     "description": "which end is at `at`; as read",
+     "enum": [
+      "left",
+      "center",
+      "right"
+     ],
+     "default": "center"
+    },
+    "size": {
+     "description": "height of a capital",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "line": {
+     "description": "width of the pen",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "text"
+   ]
+  },
+  "Assembly": {
+   "type": "object",
+   "description": "What the files for the assembler need beyond the board.",
+   "properties": {
+    "number": {
+     "description": "the field of a part that has the supplier's number",
+     "type": "string",
+     "default": "LCSC"
+    },
+    "turns": {
+     "description": "by footprint: degrees by which the assembler's model of it is turned from ours",
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    }
+   },
+   "additionalProperties": false
+  },
   "Requirement": {
    "type": "object",
    "description": "Something that must be true of the finished board.",
    "properties": {
     "kind": {
-     "description": "near: the pad in `of` within `limit` mm of the pad in `to`, by their middles. length: tracks of a net in `of` at most `limit` mm in all. width: each track of the nets in `of` at least `limit` mm. gap: copper of the nets in `of` at least `limit` mm from that of the nets in `to`, on every layer. side: the parts in `of` on the side in `to`. edge: the parts in `of` at most `limit` mm from the board's edge. other: what `text` says, for a person to look at",
+     "description": "near: the pad in `of` within `limit` mm of the pad in `to`, by their middles. path: the way through the copper from the pad in `of` to that in `to`, pours included, at most `limit` mm and `vias` vias long. length: tracks of a net in `of` at most `limit` mm in all. width: each track of the nets in `of` at least `limit` mm. gap: copper of the nets in `of` at least `limit` mm from that of the nets in `to`, on every layer. clear: in the area round the pads in `of`, larger by `limit` mm, on `layers`, no copper but that of their parts and of the nets in `to`. side: the parts in `of` on the side in `to`. edge: the parts in `of` at most `limit` mm from the board's edge. other: what `text` says, for a person to look at",
      "enum": [
       "near",
+      "path",
       "length",
       "width",
       "gap",
+      "clear",
       "side",
       "edge",
       "other"
@@ -695,6 +857,21 @@
       {
        "type": "null"
       }
+     ]
+    },
+    "vias": {
+     "description": "for kind path: so many at most",
+     "type": "integer",
+     "default": 0
+    },
+    "layers": {
+     "description": "for kind clear: \"front\", \"inner\", \"back\" or names",
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "default": [
+      "front"
      ]
     },
     "text": {

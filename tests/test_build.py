@@ -14,7 +14,7 @@ from leiterbahn import __main__ as cli  # noqa: E402
 from leiterbahn import build, check, design, place, pour, result, route, solver  # noqa: E402
 from leiterbahn import footprint as fp  # noqa: E402
 from leiterbahn.layout import Copper, Keepout, cover  # noqa: E402
-from leiterbahn.verdict import edge, gap, length, near, side, width  # noqa: E402
+from leiterbahn.verdict import clear, edge, gap, length, near, path, side, width  # noqa: E402
 
 LIMITS = dict(clearance=0.1, track=0.1, via=0.45, ring=0.1, drill=0.2, edge=0.3, hole=0.25, hole_to_hole=0.25)
 
@@ -82,7 +82,7 @@ def circuit(lib, **more):
 
 def test_a_design_becomes_a_board_with_nothing_wrong_and_the_same_one_each_time(lib):
     d = circuit(lib)
-    a, b = made(d, seeds=2), made(d, seeds=2)
+    a, b = made(d, tries=2), made(d, tries=2)
     assert a.verdict.state == "passed", str(a.verdict)
     assert not check.check(a.layout).findings
     assert result.dumps(a.result) == result.dumps(b.result)
@@ -130,7 +130,7 @@ def test_what_is_to_be_near_is_so_even_without_a_net_between(lib):
     d.net("Y", b[2], c[2])
     d.open(a[1], a[2])
     d.require(near(b[1], a[1], 2.5), why="heat")
-    found = place.place(d.model, d.footprints, str(lib), seeds=1)[0]
+    found = place.place(d.model, d.footprints, str(lib), seeds=[1])[0]
     assert not found.wrong and not found.unmet
 
 
@@ -169,7 +169,7 @@ def test_where_parts_do_not_fit_nothing_is_routed_and_it_is_said(lib):
         d.net("N%d" % (i // 2), part(d, "R%d" % i, "Six")[1])
     for ref in d.model.parts:
         d.open(*("%s.%d" % (ref, i) for i in range(2, 7)))
-    b = made(d, seeds=1)
+    b = made(d, tries=1)
     assert b.verdict.state == "failed" and not b.result.tracks
     assert "do not fit" in b.notes[0]
 
@@ -396,7 +396,7 @@ d.net("X", a[1], b[2])
 d.net("GND", a[2], b[1])
 ''' % LIMITS)
     path, out = str(lib / "board.py"), lib / "out"
-    assert cli.main(["build", path, "--out", str(out), "--seeds", "1"]) == 0
+    assert cli.main(["build", path, "--out", str(out), "--tries", "1"]) == 0
     files = sorted(p.name for p in (out / "fab").iterdir())
     assert "small-F_Cu.gbr" in files and "passed" in capsys.readouterr().out
     assert json.loads((out / "verdict.json").read_text())["state"] == "passed"
@@ -417,7 +417,7 @@ d.net("GND", a[2], b[1])
     (out / "fab" / "mine.txt").write_text("")
     short = 'from leiterbahn.verdict import length\nd.require(length("X", 0.01), why="x")\n'
     (lib / "board.py").write_text(text + short)
-    assert cli.main(["build", path, "--out", str(out), "--seeds", "1"]) == 1
+    assert cli.main(["build", path, "--out", str(out), "--tries", "1"]) == 1
     assert [p.name for p in (out / "fab").iterdir()] == ["mine.txt"]
     assert cli.main(["check", path, "--out", str(out)]) == 1
 
@@ -427,3 +427,94 @@ d.net("GND", a[2], b[1])
     capsys.readouterr()
     assert cli.main(["build", path, "--out", str(out)]) == 3
     assert "A.2" in capsys.readouterr().err and (out / "layout.json").read_text() == before
+
+
+def test_parts_of_one_footprint_do_not_share_the_identity_of_their_pads(lib):
+    """A missing join between pads of the same number looked joined, and a short between them might have been missed."""
+    file = lib / "parts" / "footprints" / "Lib" / "Two.json"
+    f = fp.load(file)
+    fp.save(dataclasses.replace(f, pads=[dataclasses.replace(p, id="id%d" % i) for i, p in enumerate(f.pads)]), file)
+    d = start(lib)
+    a, b = part(d, "A", at=(3, 3)), part(d, "B", at=(12, 3))
+    d.net("X", a[1], b[1])
+    d.net("Y", a[2], b[2])
+    layout = design.assemble(d.model, d.footprints)
+    assert len({c.id for c in layout.copper}) == len(layout.copper) == 4
+    assert route.apart(layout) and made(d).verdict.state == "passed"
+    layout = design.assemble(d.model, d.footprints, {})
+    layout.track("Z", 0, ((3, 3), (12, 3)), 0.2, "t")
+    assert sum(f.kind == "short" for f in check.check(layout).findings) >= 3
+
+
+def test_a_way_that_has_to_be_short_is_laid_first_and_on_one_layer(lib):
+    d = start(lib, size=(24, 14))
+    u, a, b = part(d, "U", "Six", at=(9, 7)), part(d, "A", at=(9, 4.5)), part(d, "B", at=(11, 9.5))
+    c = part(d, "C", "Six", at=(9, 2))
+    d.net("N", u[2], a[2], c[3])
+    d.net("M", u[3], b[1], c[2])
+    d.net("K", u[1], c[1], a[1])
+    d.open(u[4], u[5], u[6], c[4], c[5], c[6], b[2])
+    d.require(path(a[2], u[2], 3), why="short")
+    d.require(path(b[1], u[3], 3), why="short")
+    built = made(d)
+    assert built.verdict.state == "passed", str(built.verdict)
+
+
+def test_an_area_kept_for_some_nets_has_no_other(lib):
+    d = start(lib, size=(24, 14), layers=1)
+    a, b = part(d, "A", at=(8, 7)), part(d, "B", at=(14, 7))
+    c, e = part(d, "C", at=(11, 2)), part(d, "E", at=(11, 12))
+    d.net("N", a[2], b[1])
+    d.net("M", c[1], e[1])
+    d.open(a[1], b[2], c[2], e[2])
+    free = clear([*a[2], *b[1]], ["N"], margin=1)
+    _, layout, left = joined(d)
+    assert not left
+    d.require(free, why="a loop")
+    _, layout, left = joined(d)
+    assert not left and design.judge(d.model, layout).answers[0].state == "met"
+
+
+def test_vias_join_fills_and_are_set_anew_each_time(lib):
+    d = start(lib, size=(24, 14))
+    a, b = part(d, "A", at=(4, 4)), part(d, "B", at=(18, 10))
+    d.net("GND", a[1], b[1])
+    d.net("S", a[2], b[2])
+    d.fill("GND", stitch=3)
+    d.keep_free([(10, 0), (14, 0), (14, 14), (10, 14)], bans=["via"], name="no vias")
+    built = made(d)
+    assert built.verdict.state == "passed", str(built.verdict)
+    sewn = [v for v in built.result.vias if v.stitch]
+    assert 12 <= len(sewn) <= 40 and not any(9.7 < v.at[0] < 14.3 for v in sewn)
+    pads = [c.shape for c in built.layout.copper if c.kind == "pad"]
+    assert not any(Point(v.at).buffer(0.3).intersects(p) for v in sewn for p in pads)
+    assert min(math.dist(v.at, w.at) for v in sewn for w in sewn if v is not w) > 1.4
+    again = made(d, copy.deepcopy(built.result))
+    assert result.dumps(again.result) == result.dumps(built.result)
+    d.model.fills[0].stitch = None
+    assert not any(v.stitch for v in made(d, copy.deepcopy(built.result)).result.vias)
+
+
+def test_a_fixed_part_is_only_in_the_way_where_it_is(lib):
+    """What stands on the front leaves its back free, unless it has holes."""
+    d = start(lib, size=(9, 4))
+    part(d, "U", "Six", at=(2, 2), turn=0)
+    d.part("B", "Two", "Lib:Two", pins={1: "", 2: ""}, side="back")
+    d.open(*("U.%d" % i for i in range(1, 7)), "B.1", "B.2")
+    d.keep_free([(0, 0), (9, 0), (9, 1.2), (0, 1.2)], bans=["pad"])
+    d.keep_free([(0, 2.8), (9, 2.8), (9, 4), (0, 4)], bans=["pad"])
+    found = place.place(d.model, d.footprints, str(lib), seeds=[1])[0]
+    assert not found.wrong and found.spots["B"].side == "back"
+
+
+def test_files_for_fab_and_assembler_are_all_there_and_the_same_each_time(lib):
+    d = start(lib)
+    a, b = part(d, "A", at=(4, 4), LCSC="C1"), part(d, "B", at=(14, 4))
+    d.net("X", a[1], b[1])
+    d.net("Y", a[2], b[2])
+    built = made(d)
+    files = build.files(d.model, built)
+    assert {"t-gerbers.zip", "t-bom.csv", "t-placement.csv", "t-assembly-front.svg", "t-F_Silkscreen.gbr"} <= set(files)
+    assert files == build.files(d.model, made(d))
+    assert files == build.files(d.model, made(d, copy.deepcopy(built.result)))
+    assert any("LCSC: B" in n for n in built.notes)

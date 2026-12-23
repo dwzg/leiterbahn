@@ -6,7 +6,7 @@ the rest and are filled anew each time, so they are never out of date.
 import json
 from dataclasses import dataclass
 
-from . import design, pour
+from . import design, pour, silk
 from .plain import build, plain, say
 
 FORMAT = 1
@@ -28,6 +28,7 @@ class Via:
     at: tuple[float, float] = say("its middle")
     size: float = say("diameter of its copper")
     drill: float = say("diameter of its hole")
+    stitch: bool = say("set only to join fills, after everything else, and set anew each time", False)
 
 
 @dataclass
@@ -81,3 +82,9 @@ def draw(model, folder, result, pours=True):
     for i, v in enumerate(result.vias):
         layout.via(v.net, v.at, v.size, v.drill, "v%d" % i)
     return pour.filled(layout) if pours and layout.pours else layout
+
+
+def finish(model, folder, result):
+    """(the board as a Layout with everything on it, the references for which there was no room in print)."""
+    layout = draw(model, folder, result)
+    return layout, silk.draw(model, folder, result.spots, layout)

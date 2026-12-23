@@ -189,6 +189,8 @@ class Layout:
     rules: Rules = field(default_factory=Rules)
     mask: list = field(default_factory=lambda: [[], []])   # openings, front and back
     paste: list = field(default_factory=lambda: [[], []])
+    silk: list | None = None                       # print, front and back; None: nobody has looked at it
+    unprinted: list = field(default_factory=list)  # texts that were asked for and found no place
     unread: list = field(default_factory=list)     # (what, x, y): in the source but not in here
 
     def track(self, net, layer, path, width, id=""):

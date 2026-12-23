@@ -1,0 +1,18 @@
+{
+ "pins": {
+  "1": [
+   "A1",
+   "passive"
+  ],
+  "2": [
+   "A2",
+   "passive"
+  ]
+ },
+ "footprint": "Diode_SMD:D_SMB",
+ "text": "600W unidirectional Transil Transient Voltage Suppressor, 24Vrwm, DO-214AA",
+ "source": {
+  "from": "Diode:SM6T24A",
+  "sha256": "7502a7b0c52b91ff82cd750300199824d5ab5116f1ff36df30fbda1ee4c46228"
+ }
+}

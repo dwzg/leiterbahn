@@ -1,0 +1,936 @@
+{
+ "state": "passed",
+ "answers": [
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "TI LMR16006 datasheet (SNVSA24), 11.1 layout guidelines: Cin close to VIN",
+    "of": [
+     "C2.1"
+    ],
+    "to": [
+     "U1.5"
+    ],
+    "limit": 3.0
+   },
+   "state": "met",
+   "value": 1.85,
+   "at": [
+    22.25,
+    17.65
+   ],
+   "text": "1.85 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "TI LMR16006 datasheet (SNVSA24), 11.1 layout guidelines: the loop of Cin, switch and diode is small",
+    "of": [
+     "C2.2"
+    ],
+    "to": [
+     "D3.2"
+    ],
+    "limit": 5.0
+   },
+   "state": "met",
+   "value": 2.952372127,
+   "at": [
+    22.25,
+    19.55
+   ],
+   "text": "2.95 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "TI LMR16006 datasheet (SNVSA24), 11.1 layout guidelines: the loop of Cin, switch and diode is small",
+    "of": [
+     "D3.1"
+    ],
+    "to": [
+     "U1.6"
+    ],
+    "limit": 4.0
+   },
+   "state": "met",
+   "value": 3.156637041,
+   "at": [
+    25.0,
+    17.75
+   ],
+   "text": "3.16 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "TI LMR16006 datasheet (SNVSA24), 11.1 layout guidelines: short switch node",
+    "of": [
+     "L1.1"
+    ],
+    "to": [
+     "U1.6"
+    ],
+    "limit": 8.0
+   },
+   "state": "met",
+   "value": 4.187810197,
+   "at": [
+    27.3,
+    15.1
+   ],
+   "text": "4.19 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "TI LMR16006 datasheet (SNVSA24), 11.1 layout guidelines: boot capacitor at CB and SW",
+    "of": [
+     "C3.2"
+    ],
+    "to": [
+     "U1.6"
+    ],
+    "limit": 3.0
+   },
+   "state": "met",
+   "value": 1.981161276,
+   "at": [
+    25.15,
+    15.45
+   ],
+   "text": "1.98 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "TI LMR16006 datasheet (SNVSA24), 11.1 layout guidelines: boot capacitor at CB and SW",
+    "of": [
+     "C3.1"
+    ],
+    "to": [
+     "U1.1"
+    ],
+    "limit": 3.0
+   },
+   "state": "met",
+   "value": 1.986938444,
+   "at": [
+    25.15,
+    13.55
+   ],
+   "text": "1.99 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "TI LMR16006 datasheet (SNVSA24), 11.1 layout guidelines: Cout at the junction of L1 and the diode",
+    "of": [
+     "C4.2"
+    ],
+    "to": [
+     "D3.2"
+    ],
+    "limit": 5.0
+   },
+   "state": "met",
+   "value": 4.502499306,
+   "at": [
+    29.5,
+    20.7
+   ],
+   "text": "4.50 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "TI LMR16006 datasheet (SNVSA24), 11.1 layout guidelines: Cout at the junction of L1 and the diode",
+    "of": [
+     "C4.1"
+    ],
+    "to": [
+     "L1.2"
+    ],
+    "limit": 6.0
+   },
+   "state": "met",
+   "value": 4.005693176,
+   "at": [
+    29.5,
+    18.8
+   ],
+   "text": "4.01 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "a high-ohmic node beside a switch node: the divider at the FB pin",
+    "of": [
+     "R10.1"
+    ],
+    "to": [
+     "U1.3"
+    ],
+    "limit": 3.0
+   },
+   "state": "met",
+   "value": 2.050961183,
+   "at": [
+    21.337,
+    11.45
+   ],
+   "text": "2.05 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "a high-ohmic node beside a switch node: the divider at the FB pin",
+    "of": [
+     "R9.2"
+    ],
+    "to": [
+     "U1.3"
+    ],
+    "limit": 4.5
+   },
+   "state": "met",
+   "value": 1.945641582,
+   "at": [
+    19.4,
+    13.512
+   ],
+   "text": "1.95 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "rev B had 27 mm of ground between divider and IC: that is in the output voltage",
+    "of": [
+     "R10.2"
+    ],
+    "to": [
+     "U1.2"
+    ],
+    "limit": 10.0
+   },
+   "state": "met",
+   "value": 2.24714258,
+   "at": [
+    23.162,
+    11.45
+   ],
+   "text": "2.25 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "Espressif, ESP32-C3 hardware design guidelines, PCB layout: 100 nF at the supply pin",
+    "of": [
+     "C6.1"
+    ],
+    "to": [
+     "U2.1"
+    ],
+    "limit": 4.0
+   },
+   "state": "met",
+   "value": 2.205109004,
+   "at": [
+    44.95,
+    8.05
+   ],
+   "text": "2.21 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "Espressif, ESP32-C3 hardware design guidelines, PCB layout: 10 uF at the supply pin",
+    "of": [
+     "C5.1"
+    ],
+    "to": [
+     "U2.1"
+    ],
+    "limit": 7.0
+   },
+   "state": "met",
+   "value": 4.40474571,
+   "at": [
+    44.95,
+    5.85
+   ],
+   "text": "4.40 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "350 mA in transmit bursts: no long way round",
+    "of": [
+     "L1.2"
+    ],
+    "to": [
+     "U2.1"
+    ],
+    "limit": 45.0,
+    "vias": 2
+   },
+   "state": "met",
+   "value": 29.741035565,
+   "at": [
+    31.0,
+    15.1
+   ],
+   "text": "29.74 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "Espressif, ESP32-C3 hardware design guidelines, PCB layout: RC at EN, away from noise",
+    "of": [
+     "C7.1"
+    ],
+    "to": [
+     "U2.2"
+    ],
+    "limit": 6.0
+   },
+   "state": "met",
+   "value": 3.301543833,
+   "at": [
+    41.1,
+    8.3
+   ],
+   "text": "3.30 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "Espressif, ESP32-C3 hardware design guidelines, PCB layout: RC at EN, away from noise",
+    "of": [
+     "R11.2"
+    ],
+    "to": [
+     "U2.2"
+    ],
+    "limit": 10.0
+   },
+   "state": "met",
+   "value": 5.303565354,
+   "at": [
+    38.95,
+    8.262
+   ],
+   "text": "5.30 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "rev C: the pads for the pogo clip right behind the pins they serve",
+    "of": [
+     "J2.1"
+    ],
+    "to": [
+     "U2.2"
+    ],
+    "limit": 15.0,
+    "vias": 1
+   },
+   "state": "met",
+   "value": 7.664218753,
+   "at": [
+    37.2,
+    10.25
+   ],
+   "text": "7.66 mm and 1 vias"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "rev C: the pads for the pogo clip right behind the pins they serve",
+    "of": [
+     "J2.3"
+    ],
+    "to": [
+     "U2.8"
+    ],
+    "limit": 15.0,
+    "vias": 1
+   },
+   "state": "met",
+   "value": 1.992713949,
+   "at": [
+    34.66,
+    10.25
+   ],
+   "text": "1.99 mm and 1 vias"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "the surge goes through D1 to the TVS before it reaches the rest",
+    "of": [
+     "D1.2"
+    ],
+    "to": [
+     "J1.5"
+    ],
+    "limit": 12.0
+   },
+   "state": "met",
+   "value": 3.6,
+   "at": [
+    7.0,
+    10.8
+   ],
+   "text": "3.60 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "the surge goes through D1 to the TVS before it reaches the rest",
+    "of": [
+     "D2.1"
+    ],
+    "to": [
+     "D1.1"
+    ],
+    "limit": 12.0
+   },
+   "state": "met",
+   "value": 6.619164076,
+   "at": [
+    12.3,
+    10.5
+   ],
+   "text": "6.62 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "the TVS sends its surge back into the lead, not through the ground of the rest",
+    "of": [
+     "D2.2"
+    ],
+    "to": [
+     "J1.6"
+    ],
+    "limit": 20.0
+   },
+   "state": "met",
+   "value": 9.346851117,
+   "at": [
+    12.3,
+    3.7
+   ],
+   "text": "9.35 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "the bulk capacitor on the way from the lead to the converter",
+    "of": [
+     "C12.1"
+    ],
+    "to": [
+     "D1.1"
+    ],
+    "limit": 22.0
+   },
+   "state": "met",
+   "value": 13.056571547,
+   "at": [
+    17.85,
+    6.75
+   ],
+   "text": "13.06 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "the converter is fed from the bulk capacitor and not by way of the relay",
+    "of": [
+     "C11.1"
+    ],
+    "to": [
+     "C12.1"
+    ],
+    "limit": 25.0,
+    "vias": 1
+   },
+   "state": "met",
+   "value": 10.934090684,
+   "at": [
+    17.425,
+    13.5
+   ],
+   "text": "10.93 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "bulk ceramics behind the small one",
+    "of": [
+     "C11.1"
+    ],
+    "to": [
+     "C1.1"
+    ],
+    "limit": 5.0
+   },
+   "state": "met",
+   "value": 2.872266521,
+   "at": [
+    17.425,
+    13.5
+   ],
+   "text": "2.87 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "bulk ceramics behind the small one",
+    "of": [
+     "C1.1"
+    ],
+    "to": [
+     "U1.5"
+    ],
+    "limit": 7.0
+   },
+   "state": "met",
+   "value": 4.862909769,
+   "at": [
+    19.2,
+    15.775
+   ],
+   "text": "4.86 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "a small loop of coil and flyback diode",
+    "of": [
+     "D4.1"
+    ],
+    "to": [
+     "K1.1"
+    ],
+    "limit": 9.0
+   },
+   "state": "met",
+   "value": 3.893003617,
+   "at": [
+    9.0,
+    17.0
+   ],
+   "text": "3.89 mm"
+  },
+  {
+   "requirement": {
+    "kind": "path",
+    "why": "a small loop of coil and flyback diode",
+    "of": [
+     "D4.2"
+    ],
+    "to": [
+     "K1.8"
+    ],
+    "limit": 9.0
+   },
+   "state": "met",
+   "value": 2.824264069,
+   "at": [
+    12.3,
+    17.0
+   ],
+   "text": "2.82 mm"
+  },
+  {
+   "requirement": {
+    "kind": "clear",
+    "why": "TI LMR16006 datasheet (SNVSA24), 11.1 layout guidelines: the loop that switches is no place for other nets",
+    "of": [
+     "C2.1",
+     "C2.2",
+     "U1.5",
+     "U1.6",
+     "D3.1",
+     "D3.2"
+    ],
+    "to": [
+     "+12V",
+     "BUCK_SW",
+     "BUCK_CB",
+     "GND"
+    ],
+    "limit": 0.0
+   },
+   "state": "met"
+  },
+  {
+   "requirement": {
+    "kind": "clear",
+    "why": "TI LMR16006 datasheet (SNVSA24), 11.1 layout guidelines: whole ground under the converter",
+    "of": [
+     "C2.1",
+     "C2.2",
+     "U1.1",
+     "U1.2",
+     "U1.3",
+     "U1.4",
+     "U1.5",
+     "U1.6",
+     "D3.1",
+     "D3.2",
+     "L1.1",
+     "L1.2"
+    ],
+    "to": [
+     "GND"
+    ],
+    "limit": 0.0,
+    "layers": [
+     "back"
+    ]
+   },
+   "state": "met"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "the second output capacitor beside the first",
+    "of": [
+     "C13.1"
+    ],
+    "to": [
+     "C4.1"
+    ],
+    "limit": 3.0
+   },
+   "state": "met",
+   "value": 2.2,
+   "at": [
+    27.3,
+    18.8
+   ],
+   "text": "2.20 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "USB without a long stub",
+    "of": [
+     "TP1.1"
+    ],
+    "to": [
+     "U2.13"
+    ],
+    "limit": 6.0
+   },
+   "state": "met",
+   "value": 0.84,
+   "at": [
+    36.8,
+    27.75
+   ],
+   "text": "0.84 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "USB without a long stub",
+    "of": [
+     "TP2.1"
+    ],
+    "to": [
+     "U2.14"
+    ],
+    "limit": 6.0
+   },
+   "state": "met",
+   "value": 0.36,
+   "at": [
+    39.5,
+    27.75
+   ],
+   "text": "0.36 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "an ADC input behind 1 M: its filter at the pin",
+    "of": [
+     "C10.1"
+    ],
+    "to": [
+     "U2.15"
+    ],
+    "limit": 8.0
+   },
+   "state": "met",
+   "value": 2.19456146,
+   "at": [
+    40.2,
+    29.9
+   ],
+   "text": "2.19 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "an ADC input behind 1 M: its divider at the filter",
+    "of": [
+     "R16.1"
+    ],
+    "to": [
+     "C10.1"
+    ],
+    "limit": 5.0
+   },
+   "state": "met",
+   "value": 2.927909877,
+   "at": [
+    38.05,
+    31.888
+   ],
+   "text": "2.93 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "an ADC input behind 1 M: its divider at the filter",
+    "of": [
+     "R15.2"
+    ],
+    "to": [
+     "C10.1"
+    ],
+    "limit": 6.0
+   },
+   "state": "met",
+   "value": 2.038113405,
+   "at": [
+    38.163,
+    29.95
+   ],
+   "text": "2.04 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "holds the relay off in reset: no long base line",
+    "of": [
+     "R6.1"
+    ],
+    "to": [
+     "Q1.1"
+    ],
+    "limit": 5.0
+   },
+   "state": "met",
+   "value": 2.0,
+   "at": [
+    21.438,
+    23.1
+   ],
+   "text": "2.00 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "a gate behind 330 k: all of it in one cell",
+    "of": [
+     "C8.1"
+    ],
+    "to": [
+     "Q2.1"
+    ],
+    "limit": 9.0
+   },
+   "state": "met",
+   "value": 1.950360544,
+   "at": [
+    18.35,
+    27.45
+   ],
+   "text": "1.95 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "a gate behind 330 k: all of it in one cell",
+    "of": [
+     "D6.1"
+    ],
+    "to": [
+     "Q2.1"
+    ],
+    "limit": 9.0
+   },
+   "state": "met",
+   "value": 1.896419323,
+   "at": [
+    19.6,
+    29.25
+   ],
+   "text": "1.90 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "a gate behind 330 k: all of it in one cell",
+    "of": [
+     "R1.2"
+    ],
+    "to": [
+     "Q2.1"
+    ],
+    "limit": 9.0
+   },
+   "state": "met",
+   "value": 3.939900062,
+   "at": [
+    16.362,
+    27.35
+   ],
+   "text": "3.94 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "a gate behind 330 k: all of it in one cell",
+    "of": [
+     "C9.1"
+    ],
+    "to": [
+     "Q3.1"
+    ],
+    "limit": 9.0
+   },
+   "state": "met",
+   "value": 1.963136839,
+   "at": [
+    27.15,
+    31.6
+   ],
+   "text": "1.96 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "a gate behind 330 k: all of it in one cell",
+    "of": [
+     "D7.1"
+    ],
+    "to": [
+     "Q3.1"
+    ],
+    "limit": 9.0
+   },
+   "state": "met",
+   "value": 1.900041118,
+   "at": [
+    25.3,
+    29.65
+   ],
+   "text": "1.90 mm"
+  },
+  {
+   "requirement": {
+    "kind": "near",
+    "why": "a gate behind 330 k: all of it in one cell",
+    "of": [
+     "R3.2"
+    ],
+    "to": [
+     "Q3.1"
+    ],
+    "limit": 9.0
+   },
+   "state": "met",
+   "value": 3.837520358,
+   "at": [
+    23.363,
+    29.65
+   ],
+   "text": "3.84 mm"
+  },
+  {
+   "requirement": {
+    "kind": "width",
+    "why": "the 1 A fuse in the lead has to blow first",
+    "of": [
+     "VBAT_IN",
+     "+12V",
+     "BUCK_SW"
+    ],
+    "limit": 0.4
+   },
+   "state": "met",
+   "value": 0.4,
+   "at": [
+    15.0,
+    30.0
+   ],
+   "text": "+12V is 0.400 mm wide on B.Cu"
+  },
+  {
+   "requirement": {
+    "kind": "gap",
+    "why": "bursts from the car's harness",
+    "of": [
+     "HARN_UP",
+     "HARN_DOWN",
+     "RET_UP",
+     "RET_DOWN"
+    ],
+    "to": [
+     "EN",
+     "BOOT",
+     "BUCK_FB",
+     "VSENSE",
+     "UP_G",
+     "DN_G"
+    ],
+    "limit": 0.5
+   },
+   "state": "met",
+   "value": 0.725,
+   "at": [
+    20.55,
+    29.3
+   ],
+   "text": "0.725 mm between via [HARN_DOWN] and D6.1 [UP_G] on F.Cu"
+  },
+  {
+   "requirement": {
+    "kind": "side",
+    "why": "only one side is soldered by machine; the lid is above it",
+    "of": [
+     "K1",
+     "U1",
+     "L1",
+     "C12",
+     "D1",
+     "D2"
+    ],
+    "to": [
+     "front"
+    ]
+   },
+   "state": "met"
+  }
+ ],
+ "nets": [],
+ "report": {
+  "findings": [],
+  "unchecked": [
+   "webs of solder mask between pads and openings that bare two nets",
+   "spokes that tie pads to pours",
+   "slivers and narrow necks",
+   "lengths and pairs",
+   "holes across the board's edge",
+   "whether the parts are the right ones"
+  ]
+ }
+}

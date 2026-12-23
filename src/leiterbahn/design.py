@@ -23,7 +23,7 @@ from typing import Literal
 from shapely.geometry import Polygon
 
 from . import footprint as fp
-from . import verdict
+from . import silk, verdict
 from .layout import Keepout, Layout, Pour, Rules, arc
 from .plain import build, like, plain, say
 from .plain import schema as _schema
@@ -119,6 +119,7 @@ class Component:
     fixed: Spot | None = say("only where something outside the board demands it: a connector, a housing", None)
     side: Literal["front", "back"] | None = say("where it may be; nothing: on either side", None)
     fitted: bool = say("false: its pads are there, the part is not", True)
+    by_hand: bool = say("fitted, but not by the machine: it is in no file for the assembler", False)
     fields: dict[str, str] = say("manufacturer's number, supplier's number, ...", make=dict)
 
 
@@ -156,6 +157,7 @@ class Fill:
     radius: float = say("of its corners", 0.0)
     islands: float | None = say("keep pieces joined to no pad from this size on, mm2; nothing: keep none", None)
     name: str = say("for people", "")
+    stitch: float | None = say("vias that join the net's fills on several layers, about this far apart", None)
 
 
 @dataclass
@@ -166,6 +168,36 @@ class Area:
     bans: list[Literal["track", "via", "pad", "pour"]] = say("what may not be there",
                                                              make=lambda: ["track", "via", "pour"])
     name: str = say("for people", "")
+
+
+@dataclass
+class Silk:
+    """How the print looks."""
+    size: float = say("height of a capital", 1.0)
+    line: float = say("width of the pen", 0.15)
+    gap: float = say("to openings in the solder mask", 0.15)
+    references: bool = say("print the parts' references where there is room", True)
+
+
+@dataclass
+class Text:
+    """A text on the board. It has either a place or something it stands beside."""
+    text: str = say("one line")
+    by: str = say("the part or the pad it stands beside, as near as there is room", "")
+    at: Point | None = say("its middle, or the end that `align` names", None)
+    side: Literal["front", "back"] = say("of the board", "front")
+    turn: float = say("degrees anticlockwise, seen from the front", 0.0)
+    align: Literal["left", "center", "right"] = say("which end is at `at`; as read", "center")
+    size: float | None = say("height of a capital", None)
+    line: float | None = say("width of the pen", None)
+
+
+@dataclass
+class Assembly:
+    """What the files for the assembler need beyond the board."""
+    number: str = say("the field of a part that has the supplier's number", "LCSC")
+    turns: dict[str, float] = say("by footprint: degrees by which the assembler's model of it is turned from ours",
+                                  make=dict)
 
 
 @dataclass
@@ -184,6 +216,9 @@ class Model:
     pairs: list[Pair] = say("nets that run side by side", make=list)
     fills: list[Fill] = say("ground areas and the like", make=list)
     areas: list[Area] = say("to be kept free", make=list)
+    silk: Silk = say("how texts are printed", make=Silk)
+    texts: list[Text] = say("to be printed, besides the references", make=list)
+    assembly: Assembly = say("for the parts list and the placement file", make=Assembly)
     requirements: list[verdict.Requirement] = say("what must be true of the finished board", make=list)
 
     def rules(self):
@@ -266,7 +301,7 @@ def schema():
 def _footprints(model, folder, wrong):
     out = {}
     for name in sorted({p.footprint for p in model.parts.values()}):
-        path = os.path.join(folder, name.replace(":", "/") + ".json")
+        path = fp.file_of(folder, name)
         if os.path.exists(path):
             out[name] = fp.load(path)
         else:
@@ -342,11 +377,22 @@ def problems(model, folder):
             wrong.append("%s%s is in no net; if that is meant, list it in `open`" % (
                 pad, " (%s)" % name if name else ""))
     _limits(model, wrong)
+    for i, t in enumerate(model.texts):
+        where = "texts.%d (%s)" % (i, t.text)
+        if (t.at is None) == (not t.by):
+            wrong.append("%s needs either a place or a part or pad to stand by" % where)
+        if t.by and t.by not in model.parts:
+            exists(t.by, where)
+        if not t.text.strip() or silk.unknown(t.text):
+            wrong.append("%s: there are no letters for %s" % (where, " ".join(silk.unknown(t.text)) or "nothing"))
+    for name in model.assembly.turns:
+        if name not in {p.footprint for p in model.parts.values()}:
+            wrong.append("assembly.turns: no part has the footprint %s" % name)
     _shapes(model, wrong)
     for i, r in enumerate(model.requirements):
         wrong += ["requirements[%d] (%s): %s" % (i, r, text) for text in _asked(model, r, on)]
-        if r.kind == "near":
-            for pad in (*r.of, *r.to):
+        if r.kind in ("near", "path", "clear"):
+            for pad in (*r.of, *(r.to if r.kind != "clear" else ())):
                 exists(pad, "requirements[%d]" % i)
     return wrong
 
@@ -394,10 +440,13 @@ def _asked(model, r, on):
         return
     if not r.of:
         yield "names nothing in `of`"
-    if r.kind != "side" and (r.limit is None or r.limit <= 0):
+    if r.kind not in ("side", "clear") and (r.limit is None or r.limit <= 0):
         yield "needs a limit above 0"
-    if r.kind == "near" and (len(r.of) != 1 or len(r.to) != 1):
+    if r.kind in ("near", "path") and (len(r.of) != 1 or len(r.to) != 1):
         yield "is between one pad and one other; a pin's name may stand for several"
+    if r.kind == "path" and r.of and r.to and on.get(r.of[0]) != on.get(r.to[0]):
+        yield "is between two nets: %s is on %s and %s on %s" % (r.of[0], on.get(r.of[0]) or "none", r.to[0],
+                                                                 on.get(r.to[0]) or "none")
     if r.kind == "side" and r.to not in (["front"], ["back"]):
         yield "needs front or back in `to`"
     if r.kind == "gap" and not r.to:
@@ -405,7 +454,8 @@ def _asked(model, r, on):
     if r.kind == "gap" and set(r.of) & set(r.to):
         yield "has %s on both sides" % ", ".join(sorted(set(r.of) & set(r.to)))
     names = {"length": (r.of, model.nets, "net"), "width": (r.of, model.nets, "net"), "gap": (r.of + r.to, model.nets,
-             "net"), "side": (r.of, model.parts, "part"), "edge": (r.of, model.parts, "part")}.get(r.kind)
+             "net"), "side": (r.of, model.parts, "part"), "edge": (r.of, model.parts, "part"),
+             "clear": (r.to, model.nets, "net")}.get(r.kind)
     for n in names[0] if names else ():
         if n not in names[1]:
             yield "there is no %s %s%s" % (names[2], n, like(n, names[1]))
@@ -504,7 +554,7 @@ class Design:
         self.footprints = os.path.join(folder, "footprints")
 
     def part(self, ref, kind="", footprint="", value="", pins=None, at=None, turn=0.0, side=None, fitted=True,
-             **fields):
+             by_hand=False, **fields):
         """Add a part. kind: a symbol "library:name" of KiCad, or, with `pins` ({number: name}, or {number: (name,
         type)}), a name of your own; "" for a part without pins. footprint: "library:name"; "" for the
         symbol's usual one. at: only if something outside the board fixes it. fields: manufacturer's number and such."""
@@ -525,7 +575,7 @@ class Design:
             raise ValueError("%s: %s names no usual footprint: say which" % (ref, kind or "it"))
         there = read.take(footprint, self.footprints, self.libraries).numbered()
         fixed = Spot((float(at[0]), float(at[1])), float(turn), side or "front") if at is not None else None
-        m.parts[ref] = Component(footprint, kind, str(value), fixed, side, fitted,
+        m.parts[ref] = Component(footprint, kind, str(value), fixed, side, fitted, by_hand,
                                  {k: str(v) for k, v in fields.items()})
         return Part(ref, made, [*there, *(n for n in made.pins if n not in there)])
 
@@ -555,6 +605,14 @@ class Design:
     def keep_free(self, area, **how):
         """Keep an area free of copper: see Area."""
         self.model.areas.append(Area([tuple(p) for p in area], **how))
+
+    def text(self, text, **how):
+        """Print a text beside a part or a pad (`by`) or at a place of its own (`at`): see Text."""
+        if how.get("at") is not None:
+            how["at"] = tuple(how["at"])
+        if "by" in how:
+            how["by"], = verdict._names([how["by"]]) if not isinstance(how["by"], Part) else [how["by"].ref]
+        self.model.texts.append(Text(text, **how))
 
     def cut(self, *lines):
         """Further lines of the board's edge; closed ones inside it are cut out."""

@@ -1,0 +1,25 @@
+{
+ "pins": {
+  "1": [
+   "Pin_1",
+   "passive"
+  ],
+  "2": [
+   "Pin_2",
+   "passive"
+  ],
+  "3": [
+   "Pin_3",
+   "passive"
+  ],
+  "4": [
+   "Pin_4",
+   "passive"
+  ]
+ },
+ "text": "Generic connector, double row, 02x02, odd/even pin numbering scheme (row 1 odd numbers, row 2 even numbers), script generated (kicad-library-utils/schlib/autogen/connector/)",
+ "source": {
+  "from": "Connector_Generic:Conn_02x02_Odd_Even",
+  "sha256": "3d88916f950fd6918bcdc258e1519bebfb4a73b7c14a60418587fac66f9b9a65"
+ }
+}

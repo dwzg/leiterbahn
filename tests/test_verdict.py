@@ -40,6 +40,14 @@ CASES = [
 ]
 
 
+CASES += [
+    (V.path("U1.1", "C1.1", 3), "met", 3.0), (V.path("U1.1", "C1.1", 2.9), "failed", 3.0),
+    (V.path("U1.2", "J1.1", 99), "failed", None), (V.path("U1.1", "C9.1", 3), "not checked", None),
+    (V.clear(["U1.1", "C1.1"], ["A"]), "met", None), (V.clear(["U1.1", "U1.2"], ["A"]), "met", None),
+    (V.clear("U1.1", ["B"]), "failed", None), (V.clear(["X1.1"], ["A"]), "not checked", None),
+]
+
+
 @pytest.mark.parametrize("r, state, value", CASES, ids=[str(c[0]) for c in CASES])
 def test_each_kind(b, r, state, value):
     a, = V.answer(b, [r])
@@ -88,3 +96,32 @@ def test_the_verdict_says_the_reason_and_is_json(b):
     data = json.loads(v.json())
     assert data["state"] == "failed" and data["answers"][0]["value"] == 3.0
     assert data["answers"][0]["requirement"]["why"] == "datasheet, page 7"
+
+
+def test_a_way_through_vias_is_only_one_where_they_are_allowed():
+    def board(*more):
+        cu = [pad("A.1", 2, 2, "N"), pad("B.1", 12, 2, "N"), track("N", (2, 2), (4, 2)), track("N", (10, 2), (12, 2)),
+              track("N", (4, 2), (10, 2), layer=1), *more]
+        layout = Layout("b", ["F.Cu", "B.Cu"], box(0, 0, 20, 10), cu)
+        layout.via("N", (4, 2), 0.6, 0.3)
+        layout.via("N", (10, 2), 0.6, 0.3)
+        return layout
+    two, none = V.path("A.1", "B.1", 11, vias=2), V.path("A.1", "B.1", 11)
+    assert [a.state for a in V.answer(board(), [two, none])] == ["met", "failed"]
+    # with a longer way on the front that one counts where vias do not
+    round_ = track("N", (2, 2), (2, 6), (12, 6), (12, 2))
+    a, b, c = V.answer(board(round_), [two, none, V.path("A.1", "B.1", 19)])
+    assert (a.state, b.state, c.state) == ("met", "failed", "met")
+    assert b.value == pytest.approx(17.7, abs=0.4)          # (within the tracks, corners cut)
+
+
+def test_a_way_goes_through_a_pour_and_round_its_gaps():
+    whole = box(1, 1, 13, 9)
+    cu = [pad("A.1", 2, 2, "N"), pad("B.1", 12, 2, "N")]
+    layout = Layout("b", ["F.Cu", "B.Cu"], box(0, 0, 20, 10), [*cu, Copper("pour", "N", 0, whole, "pour", "p")])
+    a, = V.answer(layout, [V.path("A.1", "B.1", 10.1)])
+    assert a.state == "met" and a.value == pytest.approx(10, abs=0.05)
+    layout.copper[-1] = Copper("pour", "N", 0, whole.difference(box(6, 0, 7, 6)), "pour", "p")
+    a, = V.answer(layout, [V.path("A.1", "B.1", 10.1)])
+    straight = 2 * ((4 ** 2 + 4 ** 2) ** 0.5) + 1 + 1                   # at least: down to the slot's end and up again
+    assert a.state == "failed" and straight - 0.6 < a.value < 14

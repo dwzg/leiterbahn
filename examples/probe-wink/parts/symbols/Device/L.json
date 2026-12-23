@@ -1,0 +1,17 @@
+{
+ "pins": {
+  "1": [
+   "1",
+   "passive"
+  ],
+  "2": [
+   "2",
+   "passive"
+  ]
+ },
+ "text": "Inductor",
+ "source": {
+  "from": "Device:L",
+  "sha256": "c43c28caa053795dd4c06b32279a3c6c768c20c6db3227ae1212ae4e2d3540a3"
+ }
+}

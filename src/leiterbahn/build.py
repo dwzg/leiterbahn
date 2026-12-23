@@ -7,13 +7,18 @@ it; if none has, the best one is kept and what is wrong with it is said. Files f
 board with nothing wrong.
 """
 import dataclasses
+import io
 import math
 import os
 import tempfile
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from . import design, gerber, place, result, route, verdict
+from . import assembly, design, gerber, place, result, route, silk, verdict
 from .check import check
+
+SIDE = 4                # placements routed side by side
 
 
 @dataclass
@@ -29,7 +34,7 @@ def _score(built):
     v = built.verdict
     kinds = [f.kind for f in (*v.nets, *v.report.findings)]
     return (len(kinds) - kinds.count("open"), kinds.count("open"), sum(a.state == "failed" for a in v.answers),
-            len(built.result.vias) * route.VIA
+            sum(not x.stitch for x in built.result.vias) * route.VIA
             + sum(math.dist(p, q) for t in built.result.tracks for p, q in zip(t.path, t.path[1:], strict=False)))
 
 
@@ -38,17 +43,21 @@ def _with(model, folder, spots):
     parts = {ref: p for ref, p in model.parts.items() if ref in spots}
     nets = {n: dataclasses.replace(v, pads=[p for p in v.pads if p.partition(".")[0] in parts])
             for n, v in model.nets.items()}
-    return design.assemble(dataclasses.replace(model, parts=parts, nets=nets), folder, spots)
+    model = dataclasses.replace(model, parts=parts, nets=nets, texts=[t for t in model.texts if t.at])
+    layout = design.assemble(model, folder, spots)
+    silk.draw(model, folder, spots, layout)
+    return layout
 
 
 def _given(model, folder):
-    """What is wrong with the parts the design fixes among themselves, as texts: no solver can help that."""
+    """What is wrong with the parts the design fixes and the texts among themselves: no solver can help that."""
     layout = _with(model, folder, {ref: p.fixed for ref, p in model.parts.items() if p.fixed})
     return {f.text for f in check(layout).findings if f.kind not in ("open", "loose", "outline")}
 
 
-def _notes(model, res):
-    """Tracks narrower than their net is meant to have, and pairs, which the router does not know."""
+def _notes(model, res, unnamed=()):
+    """Tracks narrower than their net is meant to have, pairs, which the router does not know, and what print and
+    parts list lack."""
     out = {}
     for t in res.tracks:
         want = model.nets[t.net].track or model.usual.track
@@ -58,12 +67,23 @@ def _notes(model, res):
     return ["%s: %d tracks are only %g mm wide, not %g; require a width() if that matters" % (net, n, least, want)
             for net, (n, least, want) in sorted(out.items())] + [
                 "%s and %s are a pair and were routed as two single nets: look at them" % tuple(p.nets)
-                for p in model.pairs]
+                for p in model.pairs] + [
+                "%s: %s" % (what, ", ".join(refs)) for what, refs in (
+                    ("no room to print the references (the assembly drawing has them)", unnamed),
+                    ("not in the parts list, as they have no field %s" % model.assembly.number,
+                     assembly.numberless(model))) if refs]
 
 
-def _judged(model, folder, res, tmp_dir, say, passes=4):
-    layout, _ = route.route(model, folder, res, tmp_dir, passes, say)
-    return Built(res, layout, design.judge(model, layout), _notes(model, res))
+def _judged(model, folder, res, tmp_dir, say, ways="both"):
+    route.route(model, folder, res, tmp_dir, say=say, ways=ways)
+    res = result.loads(result.dumps(res))       # (the order a later build reads: the same board, the same files)
+    layout = result.draw(model, folder, res)
+    unnamed = silk.draw(model, folder, res.spots, layout)
+    built = Built(res, layout, design.judge(model, layout), _notes(model, res, unnamed))
+    if say:
+        lacks = [a for a in str(built.verdict).splitlines()[1:] if not a.startswith(("never", "met:"))]
+        say("; ".join(lacks[:3]) + (" and %d more" % (len(lacks) - 3) if len(lacks) > 3 else "") or "nothing wrong")
+    return built
 
 
 def _fine(built, given):
@@ -97,7 +117,7 @@ def _kept(model, folder, before, given):
             new.add(net)
     alive = set(model.nets) - new
     return (spots, [t for t in before.tracks if t.net in alive and t.layer in model.layers],
-            [v for v in before.vias if v.net in alive])
+            [v for v in before.vias if v.net in alive and not v.stitch])
 
 
 def _mend(model, folder, before, tmp_dir, say, given):
@@ -139,9 +159,46 @@ def _guilty(judged, res):
     return nets
 
 
-def build(model, folder, before=None, tmp_dir=None, tries=4, seeds=4, say=None):
+def _placed(model, folder, place_, tmp_dir, say, ways="both"):
+    """A placement routed and judged; one whose parts do not fit is only judged: that is not worth routing."""
+    tell = say and (lambda text: say("placement %d: %s" % (place_.seed, text)))
+    res = result.Result(model.name, dict(place_.spots))
+    if not place_.wrong:
+        return _judged(model, folder, res, os.path.join(tmp_dir, "placement%d" % place_.seed), tell, ways)
+    layout = result.draw(model, folder, res)
+    return Built(res, layout, design.judge(model, layout), [
+        "not routed: the parts do not fit. More room, the back side, or a fixed place for a part that hangs over the "
+        "edge can help"])
+
+
+def _anew(model, folder, tmp_dir, tries, say, given):
+    """The best of so many placements, or the first four that hold one with nothing wrong. Each is routed the quick way;
+    only the best of four also the slow way, and only if some connection is all it lacks."""
+    if all(p.fixed for p in model.parts.values()):
+        return _placed(model, folder, place.Placed({ref: p.fixed for ref, p in model.parts.items()}, 0, [], 0.0, 0),
+                       tmp_dir, say)
+    best = None
+    for first in range(1, tries + 1, SIDE):
+        found = place.place(model, folder, tmp_dir, seeds=range(first, min(first + SIDE, tries + 1)))
+        for p in found if say else ():
+            say("placement %d: %d faults, %d requirements not met, %.0f mm" % (p.seed, p.wrong, len(p.unmet), p.cost))
+        fit = [p for p in found if not p.wrong]
+        with ThreadPoolExecutor(SIDE) as pool:
+            made = list(zip(pool.map(lambda p: _placed(model, folder, p, tmp_dir, say, "first"), fit or found[:1]),
+                            fit or found[:1], strict=True))
+        built, p = min(made, key=lambda m: _score(m[0]))
+        if fit and _score(built)[0] == 0 < _score(built)[1]:
+            built = min(built, _placed(model, folder, p, tmp_dir, say, "second"), key=_score)
+        if best is None or _score(built) < _score(best):
+            best = built
+        if _fine(best, given) or not fit:
+            break
+    return best
+
+
+def build(model, folder, before=None, tmp_dir=None, tries=12, say=None):
     """The design as a board: a Built. folder: the project's footprints. before: the Result of an earlier build; what it
-    has stays where the design still allows it. tries: placements that are routed at most, of `seeds` made."""
+    has stays where the design still allows it. tries: placements that are made and routed at most."""
     wrong = design.problems(model, folder)
     if wrong:
         raise ValueError("%d problems:\n%s" % (len(wrong), "\n".join(wrong)))
@@ -156,31 +213,26 @@ def build(model, folder, before=None, tmp_dir=None, tries=4, seeds=4, say=None):
                 return built
             if say:
                 say("the earlier layout does not fit the design any more: made anew")
-        best = None
-        if all(p.fixed for p in model.parts.values()):
-            places = [place.Placed({ref: p.fixed for ref, p in model.parts.items()}, 0, [], 0.0, 0)]
-        else:
-            places = place.place(model, folder, tmp_dir, seeds=seeds)
-        fit = [p for p in places if not p.wrong]
-        for p in fit[:tries] or places[:1]:
-            if say:
-                say("placement %d: %d faults, %d requirements not met, %.0f mm" % (
-                    p.seed, p.wrong, len(p.unmet), p.cost))
-            if p.wrong:                                       # what does not fit is not worth routing: say where
-                layout = result.draw(model, folder, result.Result(model.name, p.spots))
-                built = Built(result.Result(model.name, p.spots), layout, design.judge(model, layout), [
-                    "not routed: the parts do not fit. More room, the back side, or a fixed place for a part that "
-                    "hangs over the edge can help"])
-            else:
-                built = _judged(model, folder, result.Result(model.name, dict(p.spots)), tmp_dir, say)
-            if best is None or _score(built) < _score(best):
-                best = built
-            if _fine(best, given):
-                break
-        return best
+        return _anew(model, folder, tmp_dir, tries, say, given)
 
 
-def write(built, out):
+def files(model, built):
+    """The files for whoever makes the board and puts its parts on, as {name: text or bytes}."""
+    out, name, spots = gerber.files(built.layout), model.name, built.result.spots
+    pack = io.BytesIO()
+    with zipfile.ZipFile(pack, "w", zipfile.ZIP_DEFLATED) as z:
+        for file, text in sorted(out.items()):                   # (always the same date: the same board, the same file)
+            z.writestr(zipfile.ZipInfo(file, (1980, 1, 1, 0, 0, 0)), text, zipfile.ZIP_DEFLATED)
+    out[name + "-gerbers.zip"] = pack.getvalue()
+    if assembly.machine(model):
+        out[name + "-bom.csv"] = assembly.bom(model)
+        out[name + "-placement.csv"] = assembly.placement(model, spots)
+    for side in ("front", "back"):
+        out["%s-assembly-%s.svg" % (name, side)] = assembly.drawing(model, spots, built.layout, side)
+    return out
+
+
+def write(model, built, out):
     """layout.json, verdict.json and, for a board with nothing wrong, the files for the fab in fab/. Of a board with
     something wrong no such files stay there from an earlier build either."""
     os.makedirs(out, exist_ok=True)
@@ -188,10 +240,15 @@ def write(built, out):
     with open(os.path.join(out, "verdict.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(built.verdict.json() + "\n")
     fab = os.path.join(out, "fab")
-    if built.verdict.state != "failed":
-        return gerber.write(built.layout, fab)
     if os.path.isdir(fab):
         for name in os.listdir(fab):
-            if name.startswith(built.layout.name + "-") and name.endswith((".gbr", ".drl")):
+            if name.startswith(model.name + "-") and name.endswith((".gbr", ".drl", ".zip", ".csv", ".svg")):
                 os.remove(os.path.join(fab, name))
-    return {}
+    if built.verdict.state == "failed":
+        return []
+    made = files(model, built)
+    os.makedirs(fab, exist_ok=True)
+    for name, data in made.items():
+        with open(os.path.join(fab, name), "wb") as f:
+            f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+    return sorted(made)

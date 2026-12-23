@@ -9,6 +9,7 @@ import dataclasses
 import functools
 import json
 import math
+import os
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -138,6 +139,11 @@ def loads(text):
 def save(footprint, path):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(dumps(footprint))
+
+
+def file_of(folder, name):
+    """Where a project keeps the footprint "library:name"."""
+    return os.path.join(folder, name.replace(":", "/") + ".json")
 
 
 def load(path):
@@ -304,6 +310,7 @@ def place(layout, footprint, ref, at=(0.0, 0.0), turn=0.0, side="front", nets=No
     The margins are the board's, for pads that have none. Lines of the board's edge are not joined to the
     layout's outline but returned, with what was made of each pad: ([(pad, [Copper], hole)], edges)."""
     f = flipped(footprint, layout.layers) if side == "back" else footprint
+    known = bool(id)                            # (else the ids of pads are those of every part of this footprint)
     net_of = nets if callable(nets) else lambda p: (nets or {}).get(p.number, "")
     id = id or ref
 
@@ -311,8 +318,8 @@ def place(layout, footprint, ref, at=(0.0, 0.0), turn=0.0, side="front", nets=No
         q = turned(p, turn)
         return at[0] + q[0], at[1] + q[1]
 
-    own = {i: p.id or "%s/%d" % (id, i) for i, p in enumerate(f.pads)}
-    drawn = {i: d.id or "%s/d%d" % (id, i) for i, d in enumerate(f.drawings)}
+    own = {i: known and p.id or "%s/%d" % (id, i) for i, p in enumerate(f.pads)}
+    drawn = {i: known and d.id or "%s/d%d" % (id, i) for i, d in enumerate(f.drawings)}
     ids = {}
     for i, p in enumerate(f.pads):
         ids.setdefault(p.number, set()).add(own[i])

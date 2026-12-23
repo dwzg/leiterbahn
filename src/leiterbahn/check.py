@@ -26,7 +26,7 @@ UNCHECKED = ("silkscreen", "webs of solder mask between pads and openings that b
 @dataclass
 class Finding:
     kind: str           # "short", "clearance", "open", "loose", "edge", "hole", "holes", "track", "via", "ring",
-    #                     "drill", "courtyards", "keepout" or "outline"
+    #                     "drill", "courtyards", "keepout", "silkscreen" or "outline"
     text: str
     at: tuple = (0.0, 0.0)
     layer: str = ""
@@ -318,12 +318,30 @@ def keepouts(layout):
     return found
 
 
+def silkscreen(layout):
+    """Print on openings of the solder mask or beyond the edge, and texts that found no place."""
+    found = [Finding("silkscreen", "no room for the text " + t) for t in layout.unprinted]
+    for n, shapes in enumerate(layout.silk or ()):
+        side = ("front", "back")[n]
+        bare = STRtree(layout.mask[n])
+        for s in shapes:
+            for i in bare.query(s, predicate="intersects"):
+                if s.intersection(layout.mask[n][i]).area > 1e-4:
+                    found.append(Finding("silkscreen", "print on an opening of the solder mask",
+                                         _place(s, layout.mask[n][i]), side))
+            if layout.outline is not None and s.difference(layout.outline).area > 1e-4:
+                found.append(Finding("silkscreen", "print beyond the board's edge", _place(s, layout.outline.boundary),
+                                     side))
+    return found
+
+
 def check(layout):
     """All of the above: Report(findings, unchecked)."""
     found = []
-    for test in (connections, clearances, edges, holes, widths, courtyards, keepouts):
+    for test in (connections, clearances, edges, holes, widths, courtyards, keepouts, silkscreen):
         found += test(layout)
     lost = {}
     for what, _x, _y in layout.unread:
         lost[what] = lost.get(what, 0) + 1
-    return Report(found, list(UNCHECKED), ["%s%s" % (w, " (%d times)" % n if n > 1 else "") for w, n in lost.items()])
+    unchecked = [u for u in UNCHECKED if u != "silkscreen" or layout.silk is None]
+    return Report(found, unchecked, ["%s%s" % (w, " (%d times)" % n if n > 1 else "") for w, n in lost.items()])

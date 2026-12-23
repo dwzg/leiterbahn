@@ -1,0 +1,27 @@
+{
+ "format": 1,
+ "name": "Diode_SMD:D_SOD-323",
+ "pads": [
+  {"number": "1", "at": [-1.05, 0.0], "size": [0.6, 0.45], "radius": 0.1125, "id": "8ca31b66-f8b6-45f9-8378-2150b0b7a501"},
+  {"number": "2", "at": [1.05, 0.0], "size": [0.6, 0.45], "radius": 0.1125, "id": "c9761b48-9e0e-49d7-8a73-4e53ce23d384"}
+ ],
+ "courtyard": {"front": [[[-1.6, -0.95], [-1.6, 0.95]], [[-1.6, -0.95], [1.6, -0.95]], [[-1.6, 0.95], [1.6, 0.95]], [[1.6, -0.95], [1.6, 0.95]]]},
+ "drawings": [
+  {"on": "silk front", "path": [[-1.61, -0.85], [-1.61, 0.85]], "width": 0.12, "id": "9fa4a396-756e-42e1-95fe-51f739568da4"},
+  {"on": "silk front", "path": [[-1.61, -0.85], [1.05, -0.85]], "width": 0.12, "id": "b2b464f7-a7f6-47fb-b985-5c555a333b02"},
+  {"on": "silk front", "path": [[-1.61, 0.85], [1.05, 0.85]], "width": 0.12, "id": "58527a67-6c09-4075-bc2b-ca92033302e2"},
+  {"on": "fab front", "path": [[-0.9, -0.7], [0.9, -0.7]], "width": 0.1, "id": "a91bf8a8-a86b-4c9d-b9d5-768d008733e0"},
+  {"on": "fab front", "path": [[-0.9, 0.7], [-0.9, -0.7]], "width": 0.1, "id": "6b9cddb4-30e0-4176-ba95-a9a8f1eebdf1"},
+  {"on": "fab front", "path": [[-0.3, -0.35], [-0.3, 0.35]], "width": 0.1, "id": "57ce2fc2-7393-47f8-a2b5-b7c698d824b9"},
+  {"on": "fab front", "path": [[-0.3, 0.0], [-0.5, 0.0]], "width": 0.1, "id": "736d82eb-b026-4c17-b85c-32188fb4efe7"},
+  {"on": "fab front", "path": [[-0.3, 0.0], [0.2, -0.35]], "width": 0.1, "id": "c0a23ccb-47a9-4e99-add2-9e1dd8cc2ef7"},
+  {"on": "fab front", "path": [[0.2, -0.35], [0.2, 0.35]], "width": 0.1, "id": "144ca42e-2457-408a-a685-f16c6c456078"},
+  {"on": "fab front", "path": [[0.2, 0.0], [0.45, 0.0]], "width": 0.1, "id": "582a92da-4d85-4031-886e-0b167511d5ce"},
+  {"on": "fab front", "path": [[0.2, 0.35], [-0.3, 0.0]], "width": 0.1, "id": "027f9db6-b42c-444b-a815-728f17de2c0d"},
+  {"on": "fab front", "path": [[0.9, -0.7], [0.9, 0.7]], "width": 0.1, "id": "b8ae0859-36a8-41d7-bebb-140105094216"},
+  {"on": "fab front", "path": [[0.9, 0.7], [-0.9, 0.7]], "width": 0.1, "id": "4aa2c486-5a5a-4bc8-938c-7f12da303ff1"}
+ ],
+ "text": "SOD-323",
+ "flags": ["smd"],
+ "source": {"from": "Diode_SMD:D_SOD-323", "sha256": "03669ee95335b8ad49c3458e5262e7c2fd7ace6fe481bfd00f46b6f2f32abc8a", "made by": "pcbnew 10.0"}
+}

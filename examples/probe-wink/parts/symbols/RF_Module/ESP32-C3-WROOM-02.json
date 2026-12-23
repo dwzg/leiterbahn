@@ -1,0 +1,86 @@
+{
+ "pins": {
+  "1": [
+   "3V3",
+   "power_in"
+  ],
+  "2": [
+   "EN",
+   "input"
+  ],
+  "3": [
+   "IO4",
+   "bidirectional"
+  ],
+  "4": [
+   "IO5",
+   "bidirectional"
+  ],
+  "5": [
+   "IO6",
+   "bidirectional"
+  ],
+  "6": [
+   "IO7",
+   "bidirectional"
+  ],
+  "7": [
+   "IO8",
+   "bidirectional"
+  ],
+  "8": [
+   "IO9",
+   "bidirectional"
+  ],
+  "9": [
+   "GND",
+   "power_in"
+  ],
+  "10": [
+   "IO10",
+   "bidirectional"
+  ],
+  "11": [
+   "IO20/RXD",
+   "bidirectional"
+  ],
+  "12": [
+   "IO21/TXD",
+   "bidirectional"
+  ],
+  "13": [
+   "IO18",
+   "bidirectional"
+  ],
+  "14": [
+   "IO19",
+   "bidirectional"
+  ],
+  "15": [
+   "IO3",
+   "bidirectional"
+  ],
+  "16": [
+   "IO2",
+   "bidirectional"
+  ],
+  "17": [
+   "IO1",
+   "bidirectional"
+  ],
+  "18": [
+   "IO0",
+   "bidirectional"
+  ],
+  "19": [
+   "GND",
+   "passive"
+  ]
+ },
+ "footprint": "RF_Module:ESP32-C3-WROOM-02",
+ "text": "802.11 b/g/n Wi­Fi and Bluetooth 5 module, ESP32­C3 SoC, RISC­V microprocessor, On-board antenna",
+ "source": {
+  "from": "RF_Module:ESP32-C3-WROOM-02",
+  "sha256": "625a7e463124696232e6201e69ace5252f9beb5017638e61283b8c8862925c4f"
+ }
+}

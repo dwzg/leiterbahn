@@ -1,9 +1,10 @@
 # Concept: Leiterbahn without KiCad
 
-2026-12-22. [Decided](#decided). [Step 1](#step-1-the-checker-and-the-export-against-kicad) is done, and so are
-four parts of step 2: [the pours](#step-2-so-far-the-pours-against-kicad),
-[the footprints](#step-2-so-far-the-footprints-against-kicad), [the design](#step-2-so-far-the-design) and
-[the way from a design to a board](#step-2-so-far-from-design-to-board). No board made this way has been ordered yet.
+2026-12-23. [Decided](#decided). [Step 1](#step-1-the-checker-and-the-export-against-kicad) is done, and so are
+five parts of step 2: [the pours](#step-2-so-far-the-pours-against-kicad),
+[the footprints](#step-2-so-far-the-footprints-against-kicad), [the design](#step-2-so-far-the-design),
+[the way from a design to a board](#step-2-so-far-from-design-to-board) and
+[probe-wink itself](#step-2-so-far-probe-wink-without-kicad), ready to be ordered. No board made this way has been ordered yet.
 
 ## The verdict
 
@@ -125,11 +126,12 @@ design.py ──> design.json ──> place ──> route ──> pour ──> l
 | Intent from pin names, plane geometry, schematic drawing | There, without `pcbnew` |
 | Placer front end, finishing passes, layout checks | There, but tied to `pcbnew`: `board`, `finish`, `place`, `negotiate`, `geometry`, about 4,300 lines |
 | Design model, requirements | There (`design.py`, `verdict.py`) |
-| From design to checked board | There (`build.py`, `place.py`, `route.py`): one command, two or more layers, planes. Without coupled pairs, stitching vias, BOM and placement file |
-| Gerber, drill, mask and paste output | There (`gerber.py`), without silkscreen |
+| From design to checked board | There (`build.py`, `place.py`, `route.py`): one command, two or more layers, planes. Without coupled pairs |
+| Gerber, drill, mask, paste and silkscreen output | There (`gerber.py`, `silk.py`) |
+| Parts list, placement file, assembly drawing | There (`assembly.py`), in the columns JLCPCB reads |
 | Pours with thermal reliefs | There (`pour.py`), without hatched ones |
 | Independent checker | There: geometry (`check.py`), requirements and nets (`verdict.py`) |
-| Silkscreen text, 3D for the housing | New, later |
+| 3D for the housing | New, later |
 
 ## What was tried
 
@@ -256,7 +258,7 @@ wide footprint, mirrored numbers and two swapped pins are found. It has a limit:
 the pads of the larger SSOP-20, so it finds nothing there; the 1.25 mm of copper beyond the leads that it
 reports is the only sign. And the dimensions have to be typed in correctly.
 
-Not done: silkscreen is kept but was not compared, and is not in the fab files yet. 3D models are not read.
+Not done: silkscreen is kept but was not compared. 3D models are not read.
 
 To repeat it: `scripts/footprints_against_kicad.py`.
 
@@ -321,8 +323,8 @@ design that has problems itself. `python -m leiterbahn check` judges a `layout.j
 - **Requirements steer.** `near` pulls two pads together, and harder in the next try where that was not enough. `edge`
   keeps a part in a strip along the edge, `side` on its side. `length` lets a net go first, `width` sets the least it
   gets, and a `gap` holds for tracks, pours and the checker alike.
-- **The verdict decides.** Up to four placements are routed until one has nothing wrong. If parts do not fit, that is
-  said and nothing is routed.
+- **The verdict decides.** Placements are made and routed four at a time, twelve at most, until one has nothing
+  wrong. If parts do not fit, that is said and nothing is routed.
 - **Planes stay whole where that is enough.** Otherwise tracks may use inner layers too, except one plane for each
   net, and may be narrower where they find no way. What became narrower is listed.
 - **A small change stays small.** `layout.json` is the starting point of the next build. On probe-wink, moving one part
@@ -360,14 +362,52 @@ does not allow that.
 **What this does not show**
 
 - None of these boards has been made. That is what probe-wink is for.
-- A good placement needs requirements. The freely placed probe-wink passes, and its converter's input capacitor is far from
+- A good placement needs requirements. The probe-wink placed here passes, and its converter's input capacitor is far from
   the converter, because the board it was taken from states no requirement. Nothing guesses them yet.
 - Pairs are routed as two single nets. The build says so for each.
-- No stitching vias. A pour that should be held by them can fall into pieces, and the board fails for it.
 - One via size for the whole board steers the router (the largest one asked for).
-- Not made yet: silkscreen, BOM, placement file for assembly.
 
 To repeat it: `scripts/build_against_kicad.py`.
+
+## Step 2 so far: probe-wink without KiCad
+
+[`examples/probe-wink/design.py`](../examples/probe-wink/design.py) is the board of
+[probe-wink](https://github.com/dwzg/probe-wink) as a design: 56 parts, 29 nets and 45 requirements, each with its reason.
+Only the radio module, the solder pads of the lead and three fiducials have coordinates. The rest was placed and routed by
+`python -m leiterbahn build`, in about 40 s. The board it is held against is revision C, which was placed and routed by hand.
+
+| | Revision C, by hand in KiCad | This one |
+|---|---|---|
+| Nets between the pads | 29 | the same |
+| Parts list and parts to be placed by machine | 26 lines, 45 parts | the same numbers |
+| 16 ways in copper with a limit (converter, module supply, EN, BOOT) | met | met, same limits |
+| Tracks narrower than their net should have | none | 2 short pieces to one pull-up resistor (0.25 mm, not 0.4) |
+| No other net in the converter's loop, whole ground under it | met | met |
+| Places for the 7 fingers of the housing's lid | 7 | 7 |
+
+KiCad 10.0.9 finds nothing unconnected on it and no violation but remarks on the print of its own library, which is not
+the print we make. Building again gives the same files, byte for byte.
+
+What it took:
+
+- **Two more kinds of requirements.** With distances between pads alone (`near`) everything was met, and the converter's
+  switch node went through a via and across the back. `path` limits the way in the copper itself, with the number of vias.
+  `clear` keeps an area free of all but some nets. The router lays what they ask for first.
+- **The placer had to know about crossings.** Two short ways that cross cannot both stay on one layer. Without this rule
+  none of 8 placements passed. With it, and pads pulled closer than the limit says, 3 of 8 do, and the build tries until it has one.
+- **Vias that join the ground of both sides** (`Fill.stitch`), set last and set anew in each build.
+- **Print** in letters of our own, as KiCad's have a licence that does not fit here. References are printed where there is room
+  and where they cannot be taken for a neighbour's; 14 of 45 are not, and the assembly drawing has them all.
+- **A mistake of ours, since corrected.** Parts of one library footprint shared the identities of their pads. The router could
+  take two pads for joined that were not, and the checker could have missed a short between them. It was in 0.46.0.
+  KiCad had found nothing unconnected on the boards of the section above.
+
+**What this does not show**
+
+- That the board works. It has not been ordered.
+- That nobody has to look at it. The requirements say what revision C's notes and the datasheets say, and no more.
+- Whether JLCPCB takes the 12 holes of 0.2 mm under the radio module without a surcharge. They come with KiCad's footprint, and
+  revision C has them too.
 
 ## Risks
 
@@ -389,7 +429,7 @@ Each step ends with a test that can stop the project. The riskiest comes first.
    them, write Gerbers, and compare both with KiCad.
    *Go on if* every difference on probe-wink and a set of open boards is explained.
    *Otherwise* stop, and port to KiCad's IPC API.
-2. **One board without KiCad.** Model, library import, pours and the existing solvers (all done).
+2. **One board without KiCad.** Model, library import, pours, the existing solvers and the files to order it (all done).
    *Go on if* probe-wink, rebuilt this way, is ordered, assembled and works.
 3. **Requirements all the way through.** The rules in the skills become requirement kinds and checks.
    *Go on if* the `layout-reviewer` agent finds nothing on a board that a requirement should have

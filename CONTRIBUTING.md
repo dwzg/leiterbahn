@@ -6,7 +6,9 @@
 src/leiterbahn/      the library (kicad/: needs pcbnew, but for sexp, read, netlist and schematic drawing)
                      design: a board as it is meant to be; verdict: is it so? plain: dataclasses as JSON
                      build: from a design to a checked board, by place, route and solver (runs router/); result: layout.json
-                     layout, footprint, pour, check, gerber: a board as geometry, without KiCad (all need shapely)
+                     layout, footprint, pour, silk, trace, check, gerber: a board as geometry, without KiCad (all need
+                     shapely); assembly: parts list, placement file, drawing
+examples/            boards as designs, with the layout the build made; tests/test_example.py judges them
 docs/                concept.md; design.schema.json: the JSON schema of a design
 tests/               pytest; tests needing pcbnew skip themselves
 skills/<skill>/      SKILL.md plus reference files, loaded on demand

@@ -1,8 +1,8 @@
-"""Fab files from a board's geometry: Gerber X2 for copper, mask, paste and edge, Excellon for the holes.
+"""Fab files from a board's geometry: Gerber X2 for copper, mask, paste, print and edge, Excellon for the holes.
 
 Tracks and vias are written as strokes and dots of a round pen, everything else as the outline the
 checker looked at.
-There is no silkscreen yet, and no net names in the files.
+There are no net names in the files.
 """
 import math
 import os
@@ -108,23 +108,25 @@ def drills(holes, function):
     return "\n".join([*head, *body, "M30"]) + "\n"
 
 
-def write(layout, folder):
-    """Write the files into folder: {file name: what it is}. Raises ValueError for a board without a closed outline."""
+def files(layout):
+    """The files as {name: text}. Raises ValueError for a board without a closed outline."""
     if layout.outline is None:
         raise ValueError("the board's outline is not closed")
-    last, files = len(layout.layers) - 1, {}
+    last, out = len(layout.layers) - 1, {}
     for n, layer in enumerate(layout.layers):
         side = "Top" if n == 0 else "Bot" if n == last else "Inr"
-        files["%s-%s.gbr" % (layout.name, layer.replace(".", "_"))] = _file(
+        out["%s-%s.gbr" % (layout.name, layer.replace(".", "_"))] = _file(
             "Copper,L%d,%s" % (n + 1, side), copper([c for c in layout.copper if c.layer == n]))
     for side, (s, word) in enumerate((("F", "Top"), ("B", "Bot"))):
-        files["%s-%s_Mask.gbr" % (layout.name, s)] = _file("Soldermask," + word, regions(layout.mask[side]), "Negative")
-        files["%s-%s_Paste.gbr" % (layout.name, s)] = _file("Paste," + word, regions(layout.paste[side]))
+        out["%s-%s_Mask.gbr" % (layout.name, s)] = _file("Soldermask," + word, regions(layout.mask[side]), "Negative")
+        out["%s-%s_Paste.gbr" % (layout.name, s)] = _file("Paste," + word, regions(layout.paste[side]))
+        if layout.silk and layout.silk[side]:
+            out["%s-%s_Silkscreen.gbr" % (layout.name, s)] = _file("Legend," + word, regions(layout.silk[side]))
     edge = ["%%ADD10C,%.6f*%%" % EDGE, "D10*"]
     for p in _polygons(layout.outline):
         for ring in (p.exterior, *p.interiors):
             edge += _path(ring)
-    files[layout.name + "-Edge_Cuts.gbr"] = _file("Profile,NP", edge, None)
+    out[layout.name + "-Edge_Cuts.gbr"] = _file("Profile,NP", edge, None)
     spans = {}
     for h in layout.holes:
         a, b = (min(h.layers), max(h.layers)) if h.layers else (0, last)
@@ -132,10 +134,16 @@ def write(layout, folder):
     for (plated, a, b), holes in sorted(spans.items(), key=lambda s: (not s[0][0], s[0])):
         kind = "PTH" if a == 0 and b == last else "Blind" if a == 0 or b == last else "Buried"
         name = ("PTH" if plated else "NPTH") + ("" if kind == "PTH" else "-L%d-L%d" % (a + 1, b + 1))
-        files["%s-%s.drl" % (layout.name, name)] = drills(holes, "%s,%d,%d,%s" % (
+        out["%s-%s.drl" % (layout.name, name)] = drills(holes, "%s,%d,%d,%s" % (
             "Plated" if plated else "NonPlated", a + 1, b + 1, kind if plated else "NPTH"))
+    return {name: text.encode("ascii", "replace").decode() for name, text in out.items()}
+
+
+def write(layout, folder):
+    """Write the files into folder: {file name: what it is}."""
+    made = files(layout)
     os.makedirs(folder, exist_ok=True)
-    for name, text in files.items():
-        with open(os.path.join(folder, name), "w", encoding="ascii", errors="replace", newline="\n") as f:
+    for name, text in made.items():
+        with open(os.path.join(folder, name), "w", encoding="ascii", newline="\n") as f:
             f.write(text)
-    return {name: name.rsplit("-", 1)[-1] for name in files}
+    return {name: name.rsplit("-", 1)[-1] for name in made}
