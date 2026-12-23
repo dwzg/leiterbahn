@@ -252,3 +252,8 @@ def test_shapes():
     assert Drawing("silk front", ((0, 0), (1, 0), (1, 1), (0, 0)), fill=True).shape().area == pytest.approx(0.5)
     assert outline(Pad("1", (0, 0), (2, 1), turn=90)).equals(box(-0.5, -1, 0.5, 1)) or outline(
         Pad("1", (0, 0), (2, 1), turn=90)).bounds == pytest.approx((-0.5, -1, 0.5, 1))
+
+
+def test_which_of_two_loose_ends_gives_way_does_not_depend_on_the_order():
+    lines = [[(0, 0), (10, 0)], [(10.01, 0), (10, 5)], [(10, 5), (0, 5)], [(0, 5), (0, 0)]]
+    assert closed(lines).equals(closed(lines[::-1])) and closed(lines).equals(closed(lines[1:] + lines[:1]))

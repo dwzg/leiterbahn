@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.45.0
+
+Added (the third part of step 2 of `docs/concept.md`; nothing existing uses it yet)
+- `leiterbahn.design`: a board as it is meant to be. `Design` declares parts, nets, pours, rules and
+  requirements in Python, in any order and without coordinates; `Model` is the same as one JSON file, with a
+  schema in `docs/design.schema.json`. `problems()` names all that is wrong at once: a pad in two nets, a pin
+  that was forgotten, a requirement without a reason. `assemble()` puts the parts together as a `Layout`.
+- `leiterbahn.verdict`: requirements (`near`, `length`, `width`, `gap`, `side`, `edge`, `other`) held against
+  finished geometry. Each is met, failed or not checked. `judge()` adds the ordinary rules and whether the board has
+  the parts, nets and rules of its design. What was not checked never counts as passed.
+- `kicad.read.symbol()` and `take_symbol()`: the pins of a KiCad symbol without KiCad, copied into the
+  project once. A symbol that gives one pin two meanings is refused; 14 in KiCad's library do.
+- `kicad.read.adopt()` takes a finished KiCad board into a design.
+- `scripts/symbols_against_kicad.py`, `scripts/design_against_kicad.py`.
+
+Changed
+- `footprint.closed()`: which of two loose ends gives way (they may be 0.02 mm apart) no longer depends on the order
+  of the lines. One of the 20 boards of step 1 has such an edge; its area changes by 0.006 mm².
+
 ## 0.44.0
 
 Added (the second part of step 2 of `docs/concept.md`; nothing existing uses it yet)

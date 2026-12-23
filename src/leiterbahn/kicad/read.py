@@ -3,17 +3,35 @@
 What is in the file and cannot be read ends up in Layout.unread, never silently nowhere.
 """
 import fnmatch
+import functools
 import hashlib
 import json
 import math
 import os
+import re
 
 from shapely import STRtree
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
-from ..footprint import Ban, Drawing, Footprint, Pad, closed, layer_indices, load, place, save, turned
+from .. import design
+from ..design import Kind
+from ..footprint import (
+    Ban,
+    Drawing,
+    Footprint,
+    Pad,
+    dumps,
+    flipped,
+    layer_indices,
+    load,
+    place,
+    save,
+    surround,
+    turned,
+)
 from ..layout import Copper, Hole, Keepout, Layout, Pour, Rules, arc, disc, steps, stroke
+from ..plain import build, like, plain
 from .sexp import find, find1, parse
 
 
@@ -278,6 +296,75 @@ def _find(name, libraries):
     raise FileNotFoundError("no footprint %s in %s" % (name, ", ".join(tried) or "no library"))
 
 
+def symbol(name, libraries):
+    """What the pins of the symbol "library:name" are, as a design.Kind. Of a symbol made after another one the pins
+    are the other's."""
+    library, _, part = name.partition(":")
+    path = next((p for p in (os.path.join(d, library + ".kicad_sym") for d in libraries) if os.path.exists(p)), None)
+    if path is None:
+        raise FileNotFoundError("no symbol library %s in %s" % (library, ", ".join(map(str, libraries)) or "no folder"))
+    known = _symbols(path, os.path.getmtime(path))
+    if part not in known:
+        raise KeyError("no symbol %s in %s%s" % (part, path, like(part, known)))
+    item, words = known[part], {}
+    while True:
+        for p in find(item, "property"):
+            words.setdefault(str(p[1]), str(p[2]))
+        after = _text(item, "extends")
+        if not after:
+            break
+        item = known[after]
+    pins = {}
+    for unit in find(item, "symbol"):
+        if not str(unit[1]).endswith(("_0", "_1")):                    # another way to draw the same part
+            continue
+        for p in find(unit, "pin"):
+            what = "" if _text(p, "name") == "~" else _text(p, "name"), str(p[1])
+            for number in _stacked(_text(p, "number")):
+                if pins.setdefault(number, what) != what:
+                    raise ValueError("the symbol %s has pin %s twice, as %s (%s) and as %s (%s): see the datasheet and "
+                                     "give its pins yourself" % (name, number, *pins[number], *what))
+    return Kind(pins, words.get("Footprint", ""), words.get("Description", ""), {
+        "from": name, "sha256": hashlib.sha256(json.dumps([pins, words.get("Footprint", "")]).encode()).hexdigest()})
+
+
+@functools.lru_cache(maxsize=4)
+def _symbols(path, _time):
+    with open(path, encoding="utf-8") as f:
+        return {str(s[1]): s for s in find(parse(f.read()), "symbol")}
+
+
+def _stacked(number):
+    """The numbers of a pin that stands for several: "[1-3,7]" is 1, 2, 3 and 7."""
+    if not (number.startswith("[") and number.endswith("]")):
+        return [number]
+    out = []
+    for piece in number[1:-1].split(","):
+        ends = re.fullmatch(r"(\D*)(\d+)-(\D*)(\d+)", piece.strip())
+        if ends and ends[1] == ends[3]:
+            out += ["%s%d" % (ends[1], n) for n in range(int(ends[2]), int(ends[4]) + 1)]
+        else:
+            out.append(piece.strip())
+    return out
+
+
+def take_symbol(name, folder, libraries):
+    """The pins of the symbol "library:name" from the project's folder of symbols, copied there once as take() does."""
+    path = os.path.join(folder, name.replace(":", "/") + ".json")
+    if not os.path.exists(path):
+        made = plain(symbol(name, libraries))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(made, f, ensure_ascii=False, indent=1)
+            f.write("\n")
+    wrong = []
+    with open(path, encoding="utf-8") as f:
+        kind = build(Kind, json.load(f), wrong)
+    if wrong:
+        raise ValueError("%s: %s" % (path, "; ".join(wrong)))
+    return kind
+
+
 def _partner(net):
     """The other half of a differential pair by KiCad's naming (D_P and D_N, CK+ and CK-), or None."""
     for i in range(len(net) - 1, -1, -1):
@@ -302,6 +389,21 @@ def _rules(project, nets):
               edge=least("min_copper_edge_clearance"), hole=least("min_hole_clearance"),
               hole_to_hole=least("min_hole_to_hole"))
     r.default = float(classes.get("Default", {}).get("clearance") or 0.0)
+    member = _member(settings, nets)
+    for net in nets:
+        # a pair's own gap goes before the clearance of its class where it is the smaller one
+        gaps = [classes[n].get("diff_pair_gap") for n in member.get(net, ["Default"]) if n in classes]
+        if gaps and gaps[0] and _partner(net) in nets:
+            r.pairs[frozenset((net, _partner(net)))] = float(gaps[0])
+    for net, names in member.items():
+        said = _said(classes, names, "clearance")
+        if said is not None:
+            r.nets[net] = said
+    return r
+
+
+def _member(settings, nets):
+    """net -> the names of the classes it is in, but for Default."""
     member = {}
     for entry in settings.get("netclass_patterns") or []:
         for net in nets:
@@ -309,18 +411,14 @@ def _rules(project, nets):
                 member.setdefault(net, []).append(entry["netclass"])
     for net, named in (settings.get("netclass_assignments") or {}).items():
         member.setdefault(net, []).extend([named] if isinstance(named, str) else named)
-    for net in nets:
-        # a pair's own gap goes before the clearance of its class where it is the smaller one
-        gaps = [classes[n].get("diff_pair_gap") for n in member.get(net, ["Default"]) if n in classes]
-        if gaps and gaps[0] and _partner(net) in nets:
-            r.pairs[frozenset((net, _partner(net)))] = float(gaps[0])
-    for net, names in member.items():
-        # of several classes the one of the highest priority (the least number) that says anything decides
-        said = sorted((classes[n].get("priority", 0), classes[n]["clearance"]) for n in names
-                      if n in classes and classes[n].get("clearance") is not None)
-        if said:
-            r.nets[net] = float(said[0][1])
-    return r
+    return member
+
+
+def _said(classes, names, key):
+    """Of several classes the one of the highest priority (the least number) that says anything decides."""
+    said = sorted((classes[n].get("priority", 0), classes[n][key]) for n in names
+                  if n in classes and classes[n].get(key) is not None)
+    return float(said[0][1]) if said else None
 
 
 class _Reader:
@@ -333,6 +431,7 @@ class _Reader:
         self.index = {n: i for i, n in enumerate(self.layout.layers)}
         self.numbers = {str(n[1]): str(n[2]) for n in find(root, "net") if len(n) > 2}
         self.edges, self.tracks, self.zones, self.barrels = [], {}, [], []
+        self.brought = []                                                 # lines of the edge that come with parts
         setup = find1(root, "setup", [])
         self.mask_margin = _num(setup, "pad_to_mask_clearance", 0.0)
         self.paste_margin = _num(setup, "pad_to_paste_clearance", 0.0)
@@ -501,7 +600,7 @@ class _Reader:
             if copper:
                 named = [c.layer for c in copper]
                 self.barrel(source[id(pad)], copper, named, named, bore if pad.plated else None, item)
-        self.edges += edges
+        self.brought += edges
         for zone in find(item, "zone"):
             self.zone(zone)
 
@@ -524,23 +623,22 @@ class _Reader:
         self.unused()
         # (of two pours of one priority KiCad puts the one with the greater id first)
         self.layout.pours = sorted(self.zones, key=lambda p: p.id, reverse=True)
-        self.layout.outline = closed(self.edges) if self.edges else None
-        lines = unary_union([LineString(path) for path in self.edges if len(path) > 1])
-        if self.layout.outline is not None:
-            lines = lines.difference(self.layout.outline.boundary.buffer(0.025))
-        left = lines.buffer(0.01)
-        for piece in getattr(left, "geoms", [] if left.is_empty else [left]):
-            at = piece.representative_point()
-            self.layout.unread.append(("a line of the board's edge that closes nothing", at.x, at.y))
+        surround(self.layout, self.edges + self.brought)
         return self.layout
 
 
 def read(path):
     """The board in a .kicad_pcb as a Layout; its rules from the .kicad_pro beside it."""
+    return _read(path)[0]
+
+
+def _read(path):
+    """(Layout, _Reader)"""
     with open(path, encoding="utf-8") as f:
         root = parse(f.read())
     name = os.path.splitext(os.path.basename(path))[0]
-    layout = _Reader(root, name).read()
+    reader = _Reader(root, name)
+    layout = reader.read()
     pro = os.path.splitext(path)[0] + ".kicad_pro"
     if os.path.exists(pro):
         with open(pro, encoding="utf-8") as f:
@@ -549,4 +647,144 @@ def read(path):
         layout.unread.append(("the rules: no " + os.path.basename(pro), 0.0, 0.0))
     if os.path.exists(os.path.splitext(path)[0] + ".kicad_dru"):
         layout.unread.append(("custom rules in the .kicad_dru", 0.0, 0.0))
-    return layout
+    return layout, reader
+
+
+# ---- a board as a design
+def adopt(path, folder):
+    """Take a finished board into a design: (Model, {reference: Spot}, left). Its footprints are written to `folder`
+    as it has them. `left` says what of the board the design does not hold; tracks and vias are the board's and are
+    not mentioned. Requirements it has none: a board does not say why it is as it is."""
+    layout, reader = _read(path)
+    name, layers, r = layout.name, layout.layers, layout.rules
+    model = design.Model(name, layers=list(layers))
+    left = sorted({w for w, *_ in layout.unread})
+    model.edge.lines = [[tuple(p) for p in line] for line in reader.edges]
+    model.limits = design.Limits(**{f: getattr(r, f) for f in vars(model.limits)})
+    model.openings = design.Openings(reader.mask_margin, reader.paste_margin, reader.paste_ratio)
+    spots, nets, prints, kinds = {}, {}, {}, {}
+    for item in find(reader.root, "footprint"):
+        at = find1(item, "at")
+        angle = float(at[3]) if len(at) > 3 else 0.0
+        side = "back" if _text(item, "layer") == "B.Cu" else "front"
+        words = {str(p[1]): str(p[2]) for p in find(item, "property")}
+        words = {**{str(t[1]).capitalize(): str(t[2]) for t in find(item, "fp_text")}, **words}
+        said = words.pop("Reference", "")
+        ref = fresh = re.sub(r"[.\s]", "_", said) or "X"
+        k = 1
+        while ref in model.parts:
+            k += 1
+            ref = "%s~%d" % (fresh, k)
+        if ref != said:
+            left.append("the part %r is called %s" % (said, ref))
+        f = _own(item, angle, _xy(at), side, layers)
+        there = {}
+        for p, node in zip(f.pads, find(item, "pad"), strict=True):
+            net = reader.net(node)
+            if net and not p.number:
+                left.append("a pad of %s without a number is on %s" % (ref, net))
+            elif there.setdefault(p.number, net) != net:
+                left.append("the pads %s.%s are on %s and on %s" % (ref, p.number, there[p.number], net))
+        for number, net in there.items():
+            if number:
+                nets.setdefault(net, []).append("%s.%s" % (ref, number))
+        pins = {str(p[1]): (_text(p, "pinfunction"), _text(p, "pintype").split("+")[0]) for p in find(item, "pad")
+                if p[1] and (find1(p, "pinfunction") is not None or find1(p, "pintype") is not None)}
+        value, kind = words.pop("Value", ""), ""
+        if pins:
+            made = Kind(pins)
+            kind = _free(value or f.name, made, kinds)
+        fitted = "dnp" not in f.flags
+        f.flags = [w for w in f.flags if w != "dnp"]
+        text = dumps(f)
+        spot = design.Spot(_xy(at), angle, side)
+        model.parts[ref] = design.Component(
+            _free(f.name, text, prints), kind, value, spot if _text(item, "locked") == "yes" else None,
+            fitted=fitted, fields={k: v for k, v in words.items() if v and k not in ("Footprint",)})
+        spots[ref] = spot
+    model.kinds = kinds
+    os.makedirs(folder, exist_ok=True)
+    for f, text in prints.items():
+        file = os.path.join(folder, f.replace(":", "/") + ".json")
+        os.makedirs(os.path.dirname(file), exist_ok=True)
+        with open(file, "w", encoding="utf-8", newline="\n") as out:
+            out.write(text)
+    alive = {c.net for c in layout.copper if c.kind != "pad"} | {p.net for p in layout.pours}
+    model.open = sorted(nets.pop("", []))
+    for net in sorted({*nets, *alive} - {""}):
+        if len(nets.get(net, ())) < 2 and net not in alive:                 # KiCad's "unconnected-(U1-Pad3)"
+            model.open += nets[net]
+        else:
+            model.nets[net] = design.Net(nets.get(net, []), clearance=r.nets.get(net))
+    _classes(model, path)
+    model.pairs = [design.Pair(tuple(sorted(p)), gap) for p, gap in r.pairs.items() if p <= set(model.nets)]
+    model.pairs.sort(key=lambda p: p.nets)
+    for p in layout.pours:
+        for piece in getattr(p.shape, "geoms", [p.shape]):
+            if piece.interiors:
+                left.append("a hole in the area of a pour of %s" % p.net)
+            model.fills.append(design.Fill(p.net, [layers[n] for n in p.layers], list(piece.exterior.coords[:-1]),
+                                           p.clearance, p.least, p.join, p.gap, p.spoke, p.rank, p.corner, p.radius,
+                                           p.islands, p.name))
+    own = {_uid(z) for z in find(reader.root, "zone")}
+    model.areas = [design.Area(list(k.shape.exterior.coords[:-1]), [layers[n] for n in k.layers], sorted(k.bans),
+                               k.name) for k in layout.keepouts if k.id in own]
+    lost = [c for c in layout.copper if c.kind == "drawing" and not c.part]
+    left += ["%d drawings on copper that belong to no part" % len(lost)] if lost else []
+    return model, spots, left
+
+
+def _free(name, what, known):
+    """The name under which `what` is in `known`, put there under the next free one if it is not."""
+    k, new = 1, name
+    while known.setdefault(new, what) != what:
+        k += 1
+        new = "%s~%d" % (name, k)
+    return new
+
+
+def _own(item, angle, at, side, layers):
+    """The footprint of a part on a board as a library would have it: on the front, unturned, without ids."""
+    f = _footprint(item, str(item[1]), angle, layers)
+    for z in find(item, "zone"):
+        f.bans += [Ban(tuple(turned((x - at[0], y - at[1]), -angle) for x, y in _points(poly)), _on(z, layers)[0],
+                       _bans(z), _text(z, "name")) for poly in find(z, "polygon")]
+    f = flipped(f, layers) if side == "back" else f
+    for p in (*f.pads, *f.drawings):
+        p.id = ""
+    for p in f.pads:
+        for name in ("copper", "mask", "paste"):
+            setattr(p, name, tuple(sorted(getattr(p, name), key=lambda n: ({"front": 0, "back": 2}.get(n, 1), n))))
+        # (four spokes look the same every 90 degrees)
+        p.turn, p.spoke_angle = round(p.turn % 360, 6) % 360, round(p.spoke_angle % 90, 6) % 90
+    f.unread = [(what, 0.0, 0.0) for what, *_ in f.unread]
+    # KiCad writes the same lines in another order and direction from part to part
+    def one_way(path):
+        path = tuple((round(x, 6) + 0.0, round(y, 6) + 0.0) for x, y in path)
+        return min(path, path[::-1])
+
+    for d in f.drawings:
+        d.path = one_way(d.path)
+    f.drawings.sort(key=lambda d: (d.on, d.path))
+    f.courtyard = {side: sorted(map(one_way, lines)) for side, lines in f.courtyard.items()}
+    return f
+
+
+def _classes(model, path):
+    """The usual width of tracks and vias, and those of single nets, from the project file."""
+    pro = os.path.splitext(path)[0] + ".kicad_pro"
+    if not os.path.exists(pro):
+        return
+    with open(pro, encoding="utf-8") as f:
+        settings = json.load(f).get("net_settings", {})
+    classes = {c["name"]: c for c in settings.get("classes", [])}
+
+    def widths(names):
+        via = _said(classes, names, "via_diameter"), _said(classes, names, "via_drill")
+        return _said(classes, names, "track_width"), via if None not in via else None
+
+    track, via = widths(["Default"])
+    model.usual = design.Usual(_said(classes, ["Default"], "clearance") or 0.0, track or 0.0, via or (0.0, 0.0))
+    for net, names in _member(settings, set(model.nets)).items():
+        if net in model.nets:
+            model.nets[net].track, model.nets[net].via = widths(names)

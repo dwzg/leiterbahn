@@ -1,0 +1,712 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "leiterbahn design",
+ "type": "object",
+ "description": "A board as it is meant to be.",
+ "properties": {
+  "format": {
+   "const": 1
+  },
+  "name": {
+   "description": "of the board and its files",
+   "type": "string"
+  },
+  "edge": {
+   "description": "of the board",
+   "$ref": "#/$defs/Edge"
+  },
+  "layers": {
+   "description": "of copper, front to back",
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "default": [
+    "F.Cu",
+    "B.Cu"
+   ]
+  },
+  "limits": {
+   "description": "of the manufacturer",
+   "$ref": "#/$defs/Limits"
+  },
+  "usual": {
+   "description": "for nets that say nothing else",
+   "$ref": "#/$defs/Usual"
+  },
+  "openings": {
+   "description": "in mask and paste",
+   "$ref": "#/$defs/Openings"
+  },
+  "kinds": {
+   "description": "the pins of the parts, by a name of your choice",
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/Kind"
+   }
+  },
+  "parts": {
+   "description": "by reference: U1, R3",
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/Component"
+   }
+  },
+  "nets": {
+   "description": "by name",
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/Net"
+   }
+  },
+  "open": {
+   "description": "pads that are joined to nothing on purpose",
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "pairs": {
+   "description": "nets that run side by side",
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/Pair"
+   }
+  },
+  "fills": {
+   "description": "ground areas and the like",
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/Fill"
+   }
+  },
+  "areas": {
+   "description": "to be kept free",
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/Area"
+   }
+  },
+  "requirements": {
+   "description": "what must be true of the finished board",
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/Requirement"
+   }
+  }
+ },
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "name"
+ ],
+ "$defs": {
+  "Edge": {
+   "type": "object",
+   "description": "The board's edge: a rectangle, or lines, or both.",
+   "properties": {
+    "size": {
+     "description": "width and height of a rectangle whose top left corner is (0, 0)",
+     "anyOf": [
+      {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "minItems": 2,
+       "maxItems": 2
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "radius": {
+     "description": "of its corners",
+     "type": "number",
+     "default": 0.0
+    },
+    "lines": {
+     "description": "further lines of the edge. Closed ones inside another are cut out",
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "minItems": 2,
+       "maxItems": 2
+      }
+     }
+    }
+   },
+   "additionalProperties": false
+  },
+  "Limits": {
+   "type": "object",
+   "description": "What the manufacturer can make. Nothing on the board may be less; 0 asks for nothing.",
+   "properties": {
+    "clearance": {
+     "description": "between copper of different nets",
+     "type": "number",
+     "default": 0.0
+    },
+    "track": {
+     "description": "width",
+     "type": "number",
+     "default": 0.0
+    },
+    "via": {
+     "description": "diameter",
+     "type": "number",
+     "default": 0.0
+    },
+    "ring": {
+     "description": "copper round a plated hole",
+     "type": "number",
+     "default": 0.0
+    },
+    "drill": {
+     "description": "diameter",
+     "type": "number",
+     "default": 0.0
+    },
+    "edge": {
+     "description": "copper to the board's edge",
+     "type": "number",
+     "default": 0.0
+    },
+    "hole": {
+     "description": "copper to a hole of another net",
+     "type": "number",
+     "default": 0.0
+    },
+    "hole_to_hole": {
+     "description": "between the walls of two holes",
+     "type": "number",
+     "default": 0.0
+    }
+   },
+   "additionalProperties": false
+  },
+  "Usual": {
+   "type": "object",
+   "description": "What holds for every net that says nothing else.",
+   "properties": {
+    "clearance": {
+     "description": "to other nets",
+     "type": "number",
+     "default": 0.2
+    },
+    "track": {
+     "description": "width",
+     "type": "number",
+     "default": 0.2
+    },
+    "via": {
+     "description": "diameter and hole",
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2,
+     "default": [
+      0.6,
+      0.3
+     ]
+    }
+   },
+   "additionalProperties": false
+  },
+  "Openings": {
+   "type": "object",
+   "description": "How much larger than a pad its opening is, on each side, where its footprint says nothing.",
+   "properties": {
+    "mask": {
+     "description": "mm",
+     "type": "number",
+     "default": 0.0
+    },
+    "paste": {
+     "description": "mm, less than 0 for a smaller one",
+     "type": "number",
+     "default": 0.0
+    },
+    "paste_ratio": {
+     "description": "the same as a share of the pad's size, on top",
+     "type": "number",
+     "default": 0.0
+    }
+   },
+   "additionalProperties": false
+  },
+  "Kind": {
+   "type": "object",
+   "description": "What the pins of a part are, by their numbers.",
+   "properties": {
+    "pins": {
+     "description": "number: [name, type]. Types are KiCad's: input, output, bidirectional, tri_state, passive, power_in, power_out, open_collector, open_emitter, free, unspecified, no_connect",
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "footprint": {
+     "description": "the usual one",
+     "type": "string"
+    },
+    "text": {
+     "description": "what it is",
+     "type": "string"
+    },
+    "source": {
+     "description": "where this comes from",
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   },
+   "additionalProperties": false
+  },
+  "Component": {
+   "type": "object",
+   "description": "One part on the board.",
+   "properties": {
+    "footprint": {
+     "description": "library:name, in the project's folder of footprints",
+     "type": "string"
+    },
+    "kind": {
+     "description": "in `kinds`; a part without pins (a hole, a mark) has none",
+     "type": "string"
+    },
+    "value": {
+     "description": "100n, 10k, ...",
+     "type": "string"
+    },
+    "fixed": {
+     "description": "only where something outside the board demands it: a connector, a housing",
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Spot"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "side": {
+     "description": "where it may be; nothing: on either side",
+     "anyOf": [
+      {
+       "enum": [
+        "front",
+        "back"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "fitted": {
+     "description": "false: its pads are there, the part is not",
+     "type": "boolean",
+     "default": true
+    },
+    "fields": {
+     "description": "manufacturer's number, supplier's number, ...",
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "footprint"
+   ]
+  },
+  "Spot": {
+   "type": "object",
+   "description": "Where a part is.",
+   "properties": {
+    "at": {
+     "description": "its footprint's origin",
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "turn": {
+     "description": "degrees anticlockwise, seen from the front",
+     "type": "number",
+     "default": 0.0
+    },
+    "side": {
+     "description": "of the board",
+     "enum": [
+      "front",
+      "back"
+     ],
+     "default": "front"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "at"
+   ]
+  },
+  "Net": {
+   "type": "object",
+   "description": "Pads that are joined.",
+   "properties": {
+    "pads": {
+     "description": "\"U1.3\": part and number of the pad",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "track": {
+     "description": "width of its tracks",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "clearance": {
+     "description": "to other nets",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "via": {
+     "description": "diameter and hole",
+     "anyOf": [
+      {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "minItems": 2,
+       "maxItems": 2
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false
+  },
+  "Pair": {
+   "type": "object",
+   "description": "Two nets that run side by side and may come nearer to each other than to the rest.",
+   "properties": {
+    "nets": {
+     "description": "their names",
+     "type": "array",
+     "prefixItems": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "string"
+      }
+     ],
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "gap": {
+     "description": "between the two",
+     "type": "number"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "nets",
+    "gap"
+   ]
+  },
+  "Fill": {
+   "type": "object",
+   "description": "An area filled with the copper of a net, round everything else in it.",
+   "properties": {
+    "net": {
+     "description": "its name",
+     "type": "string"
+    },
+    "layers": {
+     "description": "\"front\", \"inner\" (all of them), \"back\" or names such as In1.Cu",
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "default": [
+      "front",
+      "inner",
+      "back"
+     ]
+    },
+    "area": {
+     "description": "its corners; nothing: the whole board",
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "array",
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "clearance": {
+     "description": "the nets' own hold as well",
+     "type": "number",
+     "default": 0.0
+    },
+    "least": {
+     "description": "no neck of it is narrower",
+     "type": "number",
+     "default": 0.2
+    },
+    "join": {
+     "description": "to pads of its net; plated: spokes to plated holes, solid to the rest",
+     "enum": [
+      "spokes",
+      "solid",
+      "none",
+      "plated"
+     ],
+     "default": "spokes"
+    },
+    "gap": {
+     "description": "round a pad on spokes",
+     "type": "number",
+     "default": 0.3
+    },
+    "spoke": {
+     "description": "width of a spoke",
+     "type": "number",
+     "default": 0.3
+    },
+    "rank": {
+     "description": "where two overlap the higher one takes the copper",
+     "type": "integer",
+     "default": 0
+    },
+    "corner": {
+     "description": "its outer corners, by `radius`",
+     "enum": [
+      "",
+      "round",
+      "cut"
+     ]
+    },
+    "radius": {
+     "description": "of its corners",
+     "type": "number",
+     "default": 0.0
+    },
+    "islands": {
+     "description": "keep pieces joined to no pad from this size on, mm2; nothing: keep none",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "description": "for people",
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "net"
+   ]
+  },
+  "Area": {
+   "type": "object",
+   "description": "An area that stays free of some kinds of copper.",
+   "properties": {
+    "area": {
+     "description": "its corners",
+     "type": "array",
+     "items": {
+      "type": "array",
+      "prefixItems": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+     }
+    },
+    "layers": {
+     "description": "as in a fill",
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "default": [
+      "front",
+      "inner",
+      "back"
+     ]
+    },
+    "bans": {
+     "description": "what may not be there",
+     "type": "array",
+     "items": {
+      "enum": [
+       "track",
+       "via",
+       "pad",
+       "pour"
+      ]
+     },
+     "default": [
+      "track",
+      "via",
+      "pour"
+     ]
+    },
+    "name": {
+     "description": "for people",
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "area"
+   ]
+  },
+  "Requirement": {
+   "type": "object",
+   "description": "Something that must be true of the finished board.",
+   "properties": {
+    "kind": {
+     "description": "near: the pad in `of` within `limit` mm of the pad in `to`, by their middles. length: tracks of a net in `of` at most `limit` mm in all. width: each track of the nets in `of` at least `limit` mm. gap: copper of the nets in `of` at least `limit` mm from that of the nets in `to`, on every layer. side: the parts in `of` on the side in `to`. edge: the parts in `of` at most `limit` mm from the board's edge. other: what `text` says, for a person to look at",
+     "enum": [
+      "near",
+      "length",
+      "width",
+      "gap",
+      "side",
+      "edge",
+      "other"
+     ]
+    },
+    "why": {
+     "description": "the reason, and where it comes from: a datasheet and its page, a measurement",
+     "type": "string"
+    },
+    "of": {
+     "description": "pads (\"U1.3\"), nets or parts",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "to": {
+     "description": "pads, nets, or \"front\" or \"back\"",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "limit": {
+     "description": "mm",
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "text": {
+     "description": "for kind other",
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "why"
+   ]
+  }
+ }
+}

@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Regenerate skills/pcb-as-code/api.md from the library's signatures and docstrings.
+"""Regenerate skills/pcb-as-code/api.md and docs/design.schema.json from the library's source.
 
-Run after changing a public function:  python3 scripts/gen_api.py
+Run after changing a public function or the design model (needs shapely):  python3 scripts/gen_api.py
 """
 import ast
+import json
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = ["kicad/schematic.py", "kicad/verify.py", "kicad/board.py", "kicad/place.py", "kicad/planar.py",
            "kicad/netlist.py", "kicad/fab.py", "kicad/geometry.py", "kicad/negotiate.py", "kicad/intent.py",
-           "layout.py", "footprint.py", "pour.py", "check.py", "gerber.py", "kicad/read.py"]
+           "design.py", "verdict.py", "layout.py", "footprint.py", "pour.py", "check.py", "gerber.py", "kicad/read.py"]
 
 
 def doc(node):
@@ -36,6 +38,14 @@ def main():
         out.append("")
     with open(os.path.join(ROOT, "skills", "pcb-as-code", "api.md"), "w") as f:
         f.write("\n".join(out).rstrip() + "\n")
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "src"))
+        from leiterbahn import design
+    except ImportError as e:
+        print("docs/design.schema.json is left as it is: %s" % e)
+        return
+    with open(os.path.join(ROOT, "docs", "design.schema.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps(design.schema(), indent=1) + "\n")
 
 
 if __name__ == "__main__":

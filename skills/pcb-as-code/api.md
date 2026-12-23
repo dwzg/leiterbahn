@@ -210,6 +210,72 @@ What a circuit needs of its layout, read from the netlist.
 - `roles(pins, nets)`: (quiet, noisy): the nets with a pin whose name says it takes up what is near it (FB, COMP, a sense or amplifier input, a reference) and those with a pin that swings (SW, BOOT, a gate drive, a clock). Supply rails and grounds are neither, nor is a net an output drives (driven()) quiet. For negotiate(quiet=, noisy=).
 - `findings(pins, nets, at, near=4.0, node=10.0, boot=4.0)`: What the placement does not give the circuit: [(kind, ref, pad, net, mm, part, text)], worst first; part is the capacitor or resistor that is too far (None: there is none).
 
+## `leiterbahn.design`
+
+A board as it is meant to be: parts, nets, rules and requirements, and no geometry but what is fixed.
+
+- class `Edge`: The board's edge: a rectangle, or lines, or both.
+  - `.paths()`: 
+- class `Limits`: What the manufacturer can make. Nothing on the board may be less; 0 asks for nothing.
+- class `Usual`: What holds for every net that says nothing else.
+- class `Openings`: How much larger than a pad its opening is, on each side, where its footprint says nothing.
+- class `Kind`: What the pins of a part are, by their numbers.
+  - `.names()`: 
+- class `Spot`: Where a part is.
+- class `Component`: One part on the board.
+- class `Net`: Pads that are joined.
+- class `Pair`: Two nets that run side by side and may come nearer to each other than to the rest.
+- class `Fill`: An area filled with the copper of a net, round everything else in it.
+- class `Area`: An area that stays free of some kinds of copper.
+- class `Model`: A board as it is meant to be.
+  - `.rules()`: As the checker takes them.
+- `clean(name)`: A pin's name without KiCad's marks for a line above it.
+- `dumps(model)`: The model as JSON text, one line for each part, net and requirement.
+- `loads(text)`: The model in a JSON text. All that is wrong with its form is in the one ValueError.
+- `save(model, path)`: 
+- `load(path)`: 
+- `schema()`: The JSON schema of the file, for whoever writes it without this library.
+- `problems(model, folder)`: Everything that is wrong with a model by itself, as texts. folder: the project's footprints.
+- `assemble(model, folder, spots=None)`: The board with its parts and nothing joined yet, as a Layout: pads on their nets, edge, rules, and the pours still to be filled. spots: {reference: Spot} of the parts that are not fixed.
+- `judge(model, layout)`: The verdict on a finished layout: verdict.judge with all this design asks for.
+- class `Pads(tuple)`: Pads of one part, as texts such as "U1.3".
+- class `Part`: A part of a Design. part["VDD"] or part[3]: its pads of that name or number.
+  - `.__init__(ref, kind, numbers)`: 
+  - `.pad(number)`: The pad of that number.
+  - `.pin(name)`: All pads whose pin has that name.
+- class `Design`: Writes a Model. Libraries: folders of KiCad's symbols and footprints, needed only the first time a part is used: it is copied into `folder` then (parts/symbols and parts/footprints) and read from there.
+  - `.__init__(name, size=None, layers=2, radius=0.0, folder='parts', libraries=(), limits=None, openings=None, **usual)`: 
+  - `.part(ref, kind='', footprint='', value='', pins=None, at=None, turn=0.0, side=None, fitted=True, **fields)`: Add a part. kind: a symbol "library:name" of KiCad, or, with `pins` ({number: name}, or {number: (name, type)}), a name of your own; "" for a part without pins. footprint: "library:name"; "" for the symbol's usual one. at: only if something outside the board fixes it. fields: manufacturer's number and such.
+  - `.net(name, *pads, track=None, clearance=None, via=None)`: Join pads. May be said several times for one net: the pads add up.
+  - `.open(*pads)`: Pads that are joined to nothing on purpose.
+  - `.pair(a, b, gap)`: Two nets that run side by side.
+  - `.fill(net, **how)`: Fill an area, by default the whole board, with a net's copper: see Fill.
+  - `.keep_free(area, **how)`: Keep an area free of copper: see Area.
+  - `.cut(*lines)`: Further lines of the board's edge; closed ones inside it are cut out.
+  - `.require(requirement, why)`: State what must be true of the finished board (near(), length(), ... of leiterbahn.verdict), and why.
+  - `.problems()`: Everything that is wrong with the design by itself, as texts.
+  - `.save(path)`: Write design.json. A design with problems is not written: they are in the ValueError.
+
+## `leiterbahn.verdict`
+
+What must be true of a board, and whether it is.
+
+- class `Requirement`: Something that must be true of the finished board.
+- `near(a, b, limit)`: Pad `a` within `limit` mm of pad `b`, middle to middle.
+- `length(nets, limit)`: The tracks of a net at most `limit` mm long in all.
+- `width(nets, limit)`: Every track of a net at least `limit` mm wide.
+- `gap(a, b, limit)`: The nets `a` at least `limit` mm from the nets `b`, on every layer: isolation, or quiet from noisy.
+- `side(parts, which)`: Parts on the "front" or the "back".
+- `edge(parts, limit)`: Parts at most `limit` mm from the board's edge.
+- `other(text)`: Something no check here can tell. It stays open in every verdict until a person has looked.
+- class `Answer`: 
+- class `Verdict`: 
+  - `.state()`: "failed": something is wrong. "open": nothing is, but something was not checked or could not be read. "passed": every requirement is met and nothing else was found.
+  - `.json()`: The same for programs, as JSON text.
+- `answer(layout, requirements)`: An Answer for each requirement.
+- `differences(layout, nets, parts, rules=None)`: Where a layout has not the parts and nets of a design, or milder rules, as Findings of kind "design". nets: {net: ["U1.3", ...]}, parts: their references, rules: layout.Rules as the design has them.
+- `judge(layout, requirements=(), nets=None, parts=None, rules=None)`: The one verdict on a finished board. Without `nets` and `parts` it is not held against a design.
+
 ## `leiterbahn.layout`
 
 A finished board as plain geometry: what the checker sees and the fab files are written from.
@@ -246,6 +312,7 @@ The land pattern of a part as plain data: its pads, holes, courtyard and drawing
 - `outline(pad)`: The copper of a pad where it lies in the footprint.
 - `hole(pad)`: The drilled hole of a pad where it lies in the footprint, or None.
 - `closed(paths)`: What closed lines enclose, those inside others cut out of them; None where nothing is closed. Loose ends up to 0.02 mm apart are joined.
+- `surround(layout, lines)`: Give a layout the edge that the lines enclose, and note those that enclose nothing.
 - `flipped(footprint, layers=())`: The footprint as it lies on the back: mirrored top to bottom, front and back exchanged. A single inner layer has its counterpart only among the board's copper `layers`.
 - `layer_indices(names, layers)`: The indices in `layers` of the copper layers named as in Pad.copper.
 - `place(layout, footprint, ref, at=(0.0, 0.0), turn=0.0, side='front', nets=None, mask_margin=0.0, paste_margin=0.0, paste_ratio=0.0, id='')`: Put a footprint on a layout. `nets` gives the net of a pad's number, or is a function of the Pad. The margins are the board's, for pads that have none. Lines of the board's edge are not joined to the layout's outline but returned, with what was made of each pad: ([(pad, [Copper], hole)], edges).
@@ -292,4 +359,7 @@ Read a finished .kicad_pcb and its .kicad_pro into a Layout, without KiCad.
 - `footprint(path, name=None)`: The footprint in a .kicad_mod file.
 - `take(name, folder, libraries)`: The footprint "library:name" from the project's folder of footprints. If it is not there yet it is read from the first of the `libraries` (folders of .pretty folders) that has it, and written there. What is in the project stays as it is, whatever becomes of the library: see `changed`.
 - `changed(footprint_, libraries)`: Is the library's footprint another one now than when this one was taken from it?
+- `symbol(name, libraries)`: What the pins of the symbol "library:name" are, as a design.Kind. Of a symbol made after another one the pins are the other's.
+- `take_symbol(name, folder, libraries)`: The pins of the symbol "library:name" from the project's folder of symbols, copied there once as take() does.
 - `read(path)`: The board in a .kicad_pcb as a Layout; its rules from the .kicad_pro beside it.
+- `adopt(path, folder)`: Take a finished board into a design: (Model, {reference: Spot}, left). Its footprints are written to `folder` as it has them. `left` says what of the board the design does not hold; tracks and vias are the board's and are not mentioned. Requirements it has none: a board does not say why it is as it is.

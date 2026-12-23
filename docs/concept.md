@@ -1,8 +1,9 @@
 # Concept: Leiterbahn without KiCad
 
 2026-12-22. [Decided](#decided). [Step 1](#step-1-the-checker-and-the-export-against-kicad) is done, and so are
-two parts of step 2: [the pours](#step-2-so-far-the-pours-against-kicad) and
-[the footprints](#step-2-so-far-the-footprints-against-kicad). The rest is not built yet.
+three parts of step 2: [the pours](#step-2-so-far-the-pours-against-kicad),
+[the footprints](#step-2-so-far-the-footprints-against-kicad) and
+[the design](#step-2-so-far-the-design). The rest is not built yet.
 
 ## The verdict
 
@@ -60,7 +61,7 @@ skills. Each of those mistakes is a check waiting to be written.
 
 ## How it would look
 
-A sketch, not a fixed API:
+The sketch this began with. What was built is [further down](#step-2-so-far-the-design):
 
 ```python
 from leiterbahn import Design, near, gap, length, mm
@@ -120,13 +121,13 @@ design.py ──> design.json ──> place ──> route ──> pour ──> l
 | Piece | State |
 |---|---|
 | Router, placer core | There: about 4,900 lines of Rust that know nothing of KiCad; they take JSON |
-| Reading KiCad files | There: boards and footprints (`kicad/read.py`), symbols |
+| Reading KiCad files | There: boards, footprints and symbols (`kicad/read.py`) |
 | Intent from pin names, plane geometry, schematic drawing | There, without `pcbnew` |
 | Placer front end, finishing passes, layout checks | There, but tied to `pcbnew`: `board`, `finish`, `place`, `negotiate`, `geometry`, about 4,300 lines |
-| Design model, requirements | New |
+| Design model, requirements | There (`design.py`, `verdict.py`). The solvers do not take it yet |
 | Gerber, drill, mask and paste output | There (`gerber.py`), without silkscreen |
 | Pours with thermal reliefs | There (`pour.py`), without hatched ones |
-| Independent checker | Geometry is there (`check.py`), requirements are new |
+| Independent checker | There: geometry (`check.py`), requirements and nets (`verdict.py`) |
 | Silkscreen text, 3D for the housing | New, later |
 
 ## What was tried
@@ -234,10 +235,10 @@ its source (`kicad.read.take`). The library can change or vanish after that with
 The test: KiCad 10.0.9 put all 15,472 footprints of its library on 16 boards, each at a random place, turn and side.
 We read each from its library file, wrote it as JSON, read that back and placed it the same way.
 
-- 15,468 are the same in copper, holes, openings in mask and paste, courtyard, rule areas, and what their pads ask of
-  pours. Of the 4 others, 3 ask for the rings of pads to be taken off inner layers where nothing joins them. We leave
-  them on and say so. The fourth has a courtyard whose ends miss each other by 0.01 mm, and which end counts depends
-  on the turn.
+- 15,469 are the same in copper, holes, openings in mask and paste, courtyard, rule areas, and what their pads ask of
+  pours. The 3 others ask for the rings of pads to be taken off inner layers where nothing joins them. We leave
+  them on and say so. One of the 15,469 has a courtyard whose ends miss each other by 0.01 mm. It agrees only since a
+  later change to which of the two ends counts, and that may be chance.
 - The files for the fab, held against KiCad's own of these boards: all four copper layers, mask, paste and all
   128,847 holes agree, with no difference wider than 0.008 mm. For this, text on copper was moved off it.
 - 67 of the library's files hold something we do not read or do, and say so: 63 are graphics with text on copper, one
@@ -257,6 +258,55 @@ reports is the only sign. And the dimensions have to be typed in correctly.
 Not done: silkscreen is kept but was not compared, and is not in the fab files yet. 3D models are not read.
 
 To repeat it: `scripts/footprints_against_kicad.py`.
+
+## Step 2 so far: the design
+
+```python
+d = Design("sensor", size=(26, 20), clearance=0.15, track=0.2, via=(0.6, 0.3), limits=LIMITS, libraries=KICAD)
+ldo = d.part("U1", "Regulator_Linear:AP2112K-3.3")
+mcu = d.part("U2", "MCU_ST_STM32G0:STM32G030F6Px")
+c3 = d.part("C3", "Device:C", "Capacitor_SMD:C_0402_1005Metric", "100n")
+d.net("3V3", ldo["VOUT"], mcu["VDD"], c3[1], track=0.4)
+d.fill("GND")
+d.require(near(c3[1], mcu["VDD"], 3), why="STM32G030 datasheet, power supply scheme")
+d.save("design.json")
+```
+
+`design.json` holds all of it, and an agent may write it without Python: the schema is `docs/design.schema.json`.
+Symbols and footprints are copied into the project the first time they are used. A design with problems is not saved,
+and all its problems are named at once: pads in two nets or in none, unknown names with the nearest known one,
+widths below the manufacturer's limits, requirements without a reason.
+
+`design.judge(model, layout)` gives one verdict on a finished board: *failed*, *open* (something was not checked)
+or *passed*. It asks three things: are the requirements met, has the board the parts, nets and rules of the design,
+and does it keep the ordinary rules?
+
+**Can the model hold real boards?** The 20 boards of step 1 were taken into designs, written as JSON, read back, and put
+together again from that alone.
+
+- All 20 have the same pads on the same nets, holes, openings of parts, courtyards, rule areas, pours and edge
+  again. The rules are the same on 19; the last has no project file to take them from.
+- What a design does not hold is listed for each board: drawings on copper that belong to no part, text on copper or
+  mask, hatched pours, custom rules. Parts without a name or with one name for several get names of their own.
+- To see that the comparison notices anything: of 800 changed designs of four boards (two pads swapped, a pad
+  left out, a stricter rule and so on) none agreed with its board. Of 167 changes made before the board was put
+  together (a part moved by 0.01 mm, a pad 0.01 mm wider), 5 were not seen. All five moved a point of the edge by
+  0.01 mm along the edge, which leaves the board as it was.
+
+**The pins.** KiCad was given a schematic with all 22,937 symbols of its library, and its netlist says how it understands
+them. 22,923 have the same pins, names and types here. The other 14 contradict themselves: two meanings for one
+pin. KiCad takes one of them without a word, we refuse the symbol.
+
+**What this does not show**
+
+- The solvers do not take a design yet, so no board has been made from one.
+- The requirements were tested on small boards made for it, not on real ones with known faults.
+- `near` measures from the middle of a pad to the middle of the other, not along the track. `length` does not
+  answer where a pour joins the net. Loops, currents and which nets are quiet or noisy cannot be stated yet, except as
+  `other`, which stays open until a person has looked.
+- Whether two outputs drive one net is not checked, though the types of the pins are there.
+
+To repeat it: `scripts/design_against_kicad.py`, `scripts/symbols_against_kicad.py`.
 
 ## Risks
 
@@ -278,7 +328,7 @@ Each step ends with a test that can stop the project. The riskiest comes first.
    them, write Gerbers, and compare both with KiCad.
    *Go on if* every difference on probe-wink and a set of open boards is explained.
    *Otherwise* stop, and port to KiCad's IPC API.
-2. **One board without KiCad.** Model, library import (footprints done), pours (done), the existing solvers.
+2. **One board without KiCad.** Model (done), library import (done), pours (done), the existing solvers.
    *Go on if* probe-wink, rebuilt this way, is ordered, assembled and works.
 3. **Requirements all the way through.** The rules in the skills become requirement kinds and checks.
    *Go on if* the `layout-reviewer` agent finds nothing on a board that a requirement should have

@@ -17,6 +17,7 @@ from shapely.geometry import LineString, MultiPoint, Polygon, box
 from shapely.ops import polygonize, unary_union
 
 from .layout import FINE, Copper, Hole, Join, Keepout, Part, disc, steps, stroke
+from .plain import plain
 
 FORMAT = 1
 SIDES = ("front", "back")
@@ -103,28 +104,13 @@ class Footprint:
 
 
 # ---- as JSON
-def _plain(v):
-    if dataclasses.is_dataclass(v):
-        out = {}
-        for f in dataclasses.fields(v):
-            usual = f.default if f.default_factory is dataclasses.MISSING else f.default_factory()
-            if getattr(v, f.name) != usual:                           # (also () where that is not the usual value)
-                out[f.name] = _plain(getattr(v, f.name))
-        return out
-    if isinstance(v, dict):
-        return {k: _plain(x) for k, x in v.items()}
-    if isinstance(v, list | tuple):
-        return [_plain(x) for x in v]
-    return round(v, 9) + 0.0 if isinstance(v, float) else v
-
-
 def _tuples(v):
     return tuple(_tuples(x) for x in v) if isinstance(v, list | tuple) else v
 
 
 def dumps(footprint):
     """The footprint as JSON text, one line for each pad and drawing. What has its usual value is left out."""
-    data = {"format": FORMAT, **_plain(footprint)}
+    data = {"format": FORMAT, **plain(footprint)}
     lines = []
     for k, v in data.items():
         if isinstance(v, list) and v and isinstance(v[0], dict | list):
@@ -251,7 +237,7 @@ def closed(paths):
     to = {}
     for d, i, j in near:
         if d <= 0.02 and loose[i] not in to and loose[j] not in to:
-            to[loose[i]] = to[loose[j]] = loose[j]
+            to[loose[i]] = to[loose[j]] = min(loose[i], loose[j])          # (whatever the order of the lines)
     lines = []
     for path in paths:
         path[0], path[-1] = to.get(path[0], path[0]), to.get(path[-1], path[-1])
@@ -262,6 +248,18 @@ def closed(paths):
         out = out.symmetric_difference(f) if out.contains(f.representative_point()) or not out.intersects(
             f.representative_point()) else out
     return out if not out.is_empty else None
+
+
+def surround(layout, lines):
+    """Give a layout the edge that the lines enclose, and note those that enclose nothing."""
+    layout.outline = closed(lines) if lines else None
+    left = unary_union([LineString(path) for path in lines if len(path) > 1])
+    if layout.outline is not None:
+        left = left.difference(layout.outline.boundary.buffer(0.025))
+    left = left.buffer(0.01)
+    for piece in getattr(left, "geoms", [] if left.is_empty else [left]):
+        at = piece.representative_point()
+        layout.unread.append(("a line of the board's edge that closes nothing", at.x, at.y))
 
 
 def flipped(footprint, layers=()):
